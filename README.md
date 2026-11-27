@@ -2,9 +2,9 @@
 
 **A multi-vendor marketplace connecting customers with independent sellers.**
 
-MarketPlace is a full-stack e-commerce application in active development. Customers can discover products, manage a persistent shopping bag, and save delivery addresses. Sellers can apply to join the marketplace, and administrators can review applications and manage account roles.
+MarketPlace is a full-stack multi-vendor marketplace in active development. Customers can discover products, manage a persistent shopping bag, save delivery addresses, and review order history. Approved sellers can manage listings and inventory, while administrators can review seller applications and manage the marketplace catalog.
 
-> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller applications, and an admin access console are implemented. Product editing, order placement, and payment processing are not yet available.
+> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order history are implemented. Order placement and payment processing remain disabled until Paystack is integrated.
 
 ## Contents
 
@@ -34,16 +34,17 @@ MarketPlace is a full-stack e-commerce application in active development. Custom
 - Email and password registration, sign-in, sign-out, and password recovery through Supabase Auth.
 - Customer profile editing.
 - Persistent, account-scoped shopping bags with stock-aware quantity validation.
-- Saved delivery addresses and an address-selection step in checkout.
-- Checkout currently stops before payment; it does not place an order.
+- Saved delivery addresses, an address-selection step, and an order-history page.
+- Checkout currently stops before payment; it does not place an order while Paystack setup is pending.
 
 ### Sellers
 
 - Seller applications with administrator review.
-- Role-protected seller overview with store details and a summary of existing products and inventory.
+- Role-protected seller overview with store details, catalog counts, and low-stock visibility.
+- Product creation, editing, draft/publish/archive controls, and inventory quantity management.
 - Public seller storefronts for approved sellers with active products.
 
-Product creation and editing, image uploads, inventory management, order fulfillment, and seller analytics are not implemented yet. Product records currently store an `image_url`; the application does not provide an upload workflow.
+Image uploads, order fulfillment, and seller analytics are not implemented. Product records currently store an `image_url`; the application does not provide an upload workflow.
 
 ### Administrators
 
@@ -51,7 +52,7 @@ Product creation and editing, image uploads, inventory management, order fulfill
 - View recent profiles and seller applications.
 - Change account roles and approve or reject seller applications through permission-checked database functions.
 
-The console does not yet provide full product, category, order, or marketplace analytics management.
+The console can create and hide categories, moderate product visibility and inventory, and review the latest orders. Order fulfillment actions and marketplace analytics are not implemented.
 
 ### Payments
 
@@ -70,7 +71,7 @@ Paystack and other payment providers are not integrated. The checkout payment st
 | Analytics | Vercel Analytics |
 | Package manager | pnpm 12.3.4 (declared in `package.json`) |
 
-The repository does not currently include Paystack, Supabase Storage upload code, React Hook Form, Vitest, or Playwright.
+The repository does not currently include Paystack, Supabase Storage upload code, React Hook Form, or Playwright. Vitest provides unit coverage for seller product validation and slug generation.
 
 ## Architecture
 
@@ -82,10 +83,11 @@ Primary route areas:
 - `/products/[slug]` — product details
 - `/stores/[sellerId]` — public seller storefront
 - `/auth/*` — registration, sign-in, and password recovery
-- `/account` — customer profile and seller application status
-- `/cart` and `/checkout` — shopping bag and delivery-address flow
-- `/seller/dashboard` — approved seller overview
-- `/admin` — administrator access and seller-review console
+- `/account` and `/account/orders` — customer profile, seller application status, and order history
+- `/cart` and `/checkout` — shopping bag and delivery-address flow; payment is intentionally disabled
+- `/seller/dashboard` and `/seller/products` — approved seller overview and catalog inventory
+- `/seller/products/new` and `/seller/products/[productId]/edit` — seller product creation and editing
+- `/admin` — administrator access, seller review, catalog controls, and recent-order visibility
 
 The database migrations define the data model and enforce access boundaries. Public catalog data is exposed selectively; authenticated customer, seller, and administrator access is additionally restricted by Supabase Row Level Security (RLS) and role checks.
 
@@ -95,20 +97,22 @@ The SQL migrations in `supabase/migrations/` are the source of truth for the cur
 
 - Profiles and seller profiles.
 - Categories and products.
-- Orders and order items (schema only; order creation and tracking flows are not implemented).
+- Orders and order items (the customer order-history and admin order-visibility pages are available; new order creation and fulfillment actions are paused).
 - Customer shopping bags and bag items.
 - Customer delivery addresses.
 
 Payments, refunds, reviews, notifications, seller-order records, product-image records, and inventory-movement records are not part of the current migrations.
 
-The repository does not include a catalog seed script or a Supabase CLI project configuration. Add categories and active products through a trusted database workflow before expecting the public catalog to contain listings.
+The repository does not include a catalog seed script or a Supabase CLI project configuration. Bootstrap the first administrator through a trusted database workflow; that administrator can then add categories, and approved sellers can create and publish products through the application.
 
 ## Security
 
 - Supabase Auth sessions are read and refreshed through the server-side Supabase client and the application proxy.
 - Database tables use RLS policies for user-, seller-, and administrator-scoped access.
 - Role changes and seller-application reviews are enforced by database functions that perform their own administrator checks.
-- Server Actions validate submitted values and verify the current user before performing account-scoped operations.
+- Server Actions validate submitted values and verify the current user and seller/admin role before changing marketplace records.
+- Seller listing writes are scoped to the authenticated seller; customer order-history queries are scoped to the signed-in buyer and backed by the existing RLS policies.
+- Inventory and price inputs are validated on the server; no client-submitted total is used to place an order.
 - Authentication rate limits use Upstash; the rate-limit check fails closed when its required configuration is unavailable.
 - Do not expose privileged database credentials in browser code or commit secrets. The application uses Supabase's public publishable key (with support for the legacy anon-key variable); it does not require a service-role key in the client.
 
@@ -187,6 +191,7 @@ Available package scripts:
 
 ```bash
 pnpm dev
+pnpm test
 pnpm build
 pnpm start
 ```
@@ -197,7 +202,7 @@ TypeScript can be checked with:
 pnpm exec tsc --noEmit
 ```
 
-Automated unit and end-to-end test suites are not configured yet; there are no `test` or `test:e2e` scripts in `package.json`.
+`pnpm test` runs the Vitest unit suite. Current tests cover seller product input bounds and marketplace slug generation; browser-level and live-database integration tests are not configured.
 
 ## Deployment notes
 
@@ -218,15 +223,15 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 1 — Project foundation and storefront design**
 - [x] **Stage 2 — Supabase database, authentication, and authorization**
 - [x] **Stage 3 — Product browsing, search, and filtering**
-- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart and saved addresses are available; order placement and payment are pending.
-- [x] **Stage 5 — Seller registration and dashboard** — Seller application, review, and an overview dashboard are available; product CRUD is not.
-- [ ] **Stage 6 — Product management and inventory**
-- [ ] **Stage 7 — Paystack payment integration**
-- [ ] **Stage 8 — Full admin dashboard** — Role management and seller review are available; broader marketplace management is pending.
-- [ ] **Stage 9 — Automated testing and security review** — No automated test suite is configured.
-- [ ] **Stage 10 — Production deployment and portfolio documentation** — Deployment readiness has not been verified.
+- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order history are available; order placement remains paused until Paystack is integrated.
+- [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are available.
+- [x] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update stock on listings.
+- [ ] **Stage 7 — Paystack payment integration** — Intentionally paused; no payment code or charge flow is enabled.
+- [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are available; fulfillment actions remain pending checkout.
+- [x] **Stage 9 — Automated testing and security review** — Vitest covers listing validation and slug rules; authorization and existing RLS boundaries were reviewed for the implemented flows.
+- [ ] **Stage 10 — Production deployment and portfolio documentation** — Production readiness is pending completion of checkout and payment integration.
 
-Potential future work includes product and inventory management, image uploads, order placement and fulfillment, payment processing, expanded administrator tools, and automated tests. These items are planned, not current features.
+Remaining work includes product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security tests, and production deployment. These items are planned, not current features.
 
 ## License
 
