@@ -280,6 +280,9 @@ describe('local inventory reservation behavior', () => {
       .eq('id', reserved.data)
     if (forceExpiryError) throw forceExpiryError
 
+    const untrustedExpiry = await clients.customer.rpc('expire_inventory_reservations')
+    expect(untrustedExpiry.error).not.toBeNull()
+
     const expired = await fixtureClient.rpc('expire_inventory_reservations')
     expect(expired.error).toBeNull()
 

@@ -138,14 +138,24 @@ pnpm install
 ### Configure Supabase
 
 1. Create a Supabase project.
-2. In the Supabase SQL Editor, run the migration files once, in filename order:
+2. Before applying migration `202611270006_inventory_reservations.sql`, confirm `pg_cron` is available in that environment:
+
+   ```sql
+   select name, default_version, installed_version
+   from pg_available_extensions
+   where name = 'pg_cron';
+   ```
+
+   The migration installs the extension and schedules reservation expiry once per minute. Do not use the production project for the local database validation below.
+3. In the Supabase SQL Editor, run the migration files once, in filename order:
    - `supabase/migrations/202611270001_marketplace_auth_catalog_and_rls.sql`
    - `supabase/migrations/202611270002_grant_public_admin_check.sql`
    - `supabase/migrations/202611270003_public_catalog_sellers.sql`
    - `supabase/migrations/202611270004_marketplace_cart_addresses.sql`
    - `supabase/migrations/202611270005_seller_archive_rls.sql`
-3. Configure Supabase Auth for email and password sign-in. Add the local callback `http://localhost:3000/auth/callback` to the allowed redirect URLs, and add the appropriate callback URL for each deployed environment.
-4. Create a local `.env.local` file in the repository root and set the variables listed below.
+   - `supabase/migrations/202611270006_inventory_reservations.sql`
+4. Configure Supabase Auth for email and password sign-in. Add the local callback `http://localhost:3000/auth/callback` to the allowed redirect URLs, and add the appropriate callback URL for each deployed environment.
+5. Create a local `.env.local` file in the repository root and set the variables listed below.
 
 ### Set up the first administrator
 
@@ -204,7 +214,39 @@ TypeScript can be checked with:
 pnpm exec tsc --noEmit
 ```
 
-`pnpm test` runs the Vitest unit suite. Current tests cover seller product input bounds and marketplace slug generation; browser-level and live-database integration tests are not configured.
+`pnpm test` runs the Vitest unit suite. The database-backed reservation/security suite is deliberately separate and requires an isolated local Supabase stack; it never uses the project `.env.local` or production credentials.
+
+### Validate database migrations and inventory reservations locally
+
+Prerequisites: Docker and the Supabase CLI. These commands operate only on the local Supabase stack configured by `supabase/config.toml` (API `http://127.0.0.1:54321`, database `127.0.0.1:54322`). `supabase db reset` destroys and recreates that local database, then applies every migration in filename order; it does not connect to the linked Supabase project.
+
+```bash
+pnpm install
+supabase start
+pnpm supabase:local:reset
+pnpm supabase:local:env
+pnpm supabase:local:seed
+pnpm test:local:supabase
+```
+
+The test script checks that its URL resolves to loopback before using the local service-role key. It exercises authenticated isolation, concurrent reservations, stock exhaustion, expiry and stock release, cancellation/repeated cancellation, the service-role-only expiry/payment RPCs, and duplicate payment finalization. `pnpm supabase:local:env` writes a mode-`0600` `.env.local.supabase` file; keep it local and never commit it. To stop the local services afterward, run `supabase stop`.
+
+For an environment-specific `pg_cron` preflight, run this read-only SQL in that environment before applying the migration:
+
+```sql
+select name, default_version, installed_version
+from pg_available_extensions
+where name = 'pg_cron';
+
+select current_database() as database_name,
+       current_setting('cron.database_name', true) as cron_database;
+
+select jobid, jobname, schedule, command, username, active
+from cron.job
+where jobname = 'expire-inventory-reservations';
+```
+
+The first query must return `pg_cron` with a non-null `default_version`; after migration, `installed_version` must be non-null. The second query should show the intended database name; after migration, the last query should show one active `* * * * *` job with the expected expiry command. If `cron.job` does not exist before installation, that is expected; rerun the final query only after `pg_cron` is installed. These are database checks and must be run against a disposable local/test environment—not production for this task.
 
 ## Deployment notes
 
@@ -227,13 +269,13 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 3 — Product browsing, search, and filtering**
 - [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order-history pages are available; the connected live database currently has no orders, so real-record history has not been verified. Order placement remains paused until Paystack is integrated.
 - [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are implemented; authenticated use has not been end-to-end tested.
-- [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Archiving is reversible and preserves order history; hard deletion is intentionally unavailable. Cart quantities are checked against product stock, but cross-customer time-limited reservations and oversell prevention are not implemented or verified.
+- [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Archiving is reversible and preserves order history; hard deletion is intentionally unavailable. Migration `202611270006_inventory_reservations.sql` and local Supabase tests implement time-limited reservations and guarded atomic stock updates; the database-backed suite has not yet been run.
 - [ ] **Stage 7 — Paystack payment integration** — Intentionally paused; no payment code or charge flow is enabled.
 - [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are implemented; authenticated admin workflows are not yet verified. Fulfillment actions remain pending checkout.
-- [ ] **Stage 9 — Automated testing and security review** — At this revision, `pnpm test` passes all 10 unit tests and `pnpm exec tsc --noEmit` completes successfully. The browser confirmed unauthenticated `/seller/products` requests redirect to sign-in, but the authenticated archive control, seller/admin workflows, cross-seller isolation, live order history, inventory concurrency/overselling, and database integration tests remain unverified. No isolated staging project or test accounts were created: the team is at its two-active-free-project limit, and neither existing Supabase project was paused or modified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
+- [ ] **Stage 9 — Automated testing and security review** — `pnpm test` and `pnpm exec tsc --noEmit` pass at this revision. Local Supabase security/reservation tests are present but have not been run; authenticated workflows, live order history, reservation concurrency/expiry, and deployed database behavior therefore remain unverified. No isolated staging project or test accounts were created, and no existing Supabase project was modified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
 - [ ] **Stage 10 — Production deployment and portfolio documentation** — A Vercel Production deployment is Ready and follows `main`, but draft PR #3 is not merged and its changes are not live in production. Payment integration and production workflow validation remain pending.
 
-Remaining work includes isolated staging and representative test accounts, authenticated customer/seller/admin browser tests, cross-seller isolation checks, order-history verification against seeded staging records, atomic cross-customer inventory reservations, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security verification, and confirming the merged revision's production deployment. Do not use either existing Supabase project as staging without explicit approval.
+Remaining work includes running the local Supabase reservation/security suite, isolated staging and representative test accounts, authenticated customer/seller/admin browser tests, cross-seller isolation checks, order-history verification against seeded staging records, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security verification, and confirming the merged revision's production deployment. Do not use either existing Supabase project as staging without explicit approval.
 
 ## License
 

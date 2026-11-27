@@ -146,7 +146,7 @@ begin
   return v_expired;
 end;
 $$;
-revoke all on function public.expire_inventory_reservations() from public, anon, authenticated;
+revoke all on function public.expire_inventory_reservations() from public, anon, authenticated, service_role;
 grant execute on function public.expire_inventory_reservations() to service_role;
 
 create or replace function public.add_cart_item(p_product_id uuid, p_quantity integer default 1)
