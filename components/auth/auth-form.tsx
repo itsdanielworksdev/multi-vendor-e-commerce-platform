@@ -14,7 +14,7 @@ const formCopy: Record<AuthFormKind, { title: string; description: string; submi
   'reset-password': { title: 'Choose a new password', description: 'Use at least 8 characters for your new password.', submit: 'Update password' },
 }
 
-export function AuthForm({ kind, action }: { kind: AuthFormKind; action: AuthAction }) {
+export function AuthForm({ kind, action, next }: { kind: AuthFormKind; action: AuthAction; next?: string }) {
   const [state, formAction, pending] = useActionState(action, {})
   const copy = formCopy[kind]
 
@@ -26,6 +26,7 @@ export function AuthForm({ kind, action }: { kind: AuthFormKind; action: AuthAct
         <h1 id="auth-title">{copy.title}</h1>
         <p className="auth-description">{copy.description}</p>
         <form action={formAction} className="auth-form">
+          {kind === 'login' && <input type="hidden" name="next" value={next ?? '/account'} />}
           {kind === 'sign-up' && <label className="auth-field">Your name<input name="display_name" type="text" autoComplete="name" maxLength={120} required /></label>}
           {kind !== 'reset-password' && <label className="auth-field">Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>}
           {(kind === 'login' || kind === 'sign-up' || kind === 'reset-password') && (

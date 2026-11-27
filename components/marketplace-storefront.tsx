@@ -52,7 +52,7 @@ export function MarketplaceStorefront({ products, categories, error = false }: P
         <div className="header-actions">
           <label className="search-box"><Search size={17} aria-hidden="true" /><span className="sr-only">Search products</span><input value={query} onChange={(event) => changeQuery(event.target.value)} placeholder="Search the good stuff" /></label>
           <a className="icon-link account-link account-link--primary" href="/auth/login">Sign in</a><a className="icon-link account-link" href="/auth/sign-up">Sell with us</a>
-          <span className="bag-link bag-link--preview" aria-label="Shopping bag will be available in a future stage"><ShoppingBag size={19} strokeWidth={1.7} /><span>Soon</span></span>
+          <a className="bag-link" href="/cart" aria-label="View your shopping bag"><ShoppingBag size={19} strokeWidth={1.7} /><span>Bag</span></a>
           <button className="mobile-menu-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'} aria-expanded={mobileMenuOpen}>{mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}</button>
         </div>
       </header>

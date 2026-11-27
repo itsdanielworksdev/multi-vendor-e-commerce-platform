@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import '@/components/cart/cart.css'
 
 export const metadata: Metadata = {
   title: 'MarketPlace — Good things, made by good people',

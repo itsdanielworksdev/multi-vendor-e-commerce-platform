@@ -53,7 +53,9 @@ export async function loginAction(_state: AuthActionState, formData: FormData): 
     console.error('[auth] Sign-in failed:', error.code ?? error.status ?? 'unknown')
     return { kind: 'error', message: 'We could not sign you in right now. Please try again.' }
   }
-  redirect('/account')
+  const candidate = text(formData, 'next')
+  const next = candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\') ? candidate : '/account'
+  redirect(next)
 }
 
 export async function signUpAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {

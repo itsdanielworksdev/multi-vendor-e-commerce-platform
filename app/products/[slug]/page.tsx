@@ -1,7 +1,8 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowUpRight, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight } from 'lucide-react'
+import { AddToCartForm } from '@/components/cart/cart-controls'
 import { getPublicProduct } from '@/lib/marketplace/catalog'
 
 function formatPrice(price: number, currency: string) {
@@ -32,8 +33,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="product-detail-rule" />
             <p className="product-detail-description">{product.description || 'A considered piece from an independent maker, made with care and chosen to stay.'}</p>
             <p className={`stock-note ${product.inventory_count > 0 ? '' : 'stock-note--out'}`}>{product.inventory_count > 0 ? `${product.inventory_count} available` : 'Currently unavailable'}</p>
-            <button className="button button--dark product-detail-button" disabled aria-describedby="cart-stage-note"><ShoppingBag size={16} /> Add to bag <span className="product-detail-soon">Coming soon</span></button>
-            <p id="cart-stage-note" className="product-detail-note">Shopping bags and checkout arrive in the next release.</p>
+            <AddToCartForm productId={product.id} inventory={product.inventory_count} />
             {product.seller?.biography && <div className="seller-story"><p className="eyebrow">A note from the maker</p><p>{product.seller.biography}</p></div>}
           </article>
         </div>
