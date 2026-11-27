@@ -162,7 +162,7 @@ Run the workflow manually against the app using only the local stack and the cre
 - Sign in as each approved Seller and view the seller dashboard; verify each can see only their own products and seller order items.
 - Create a local NGN product, edit its details, archive it, and restore it; verify product ownership and that customers cannot see drafts/archived listings.
 - Change inventory and confirm the saved count and availability update. Do not change currency on an existing listing.
-- View/manage only orders and order items associated with that seller when local test orders exist. Do not simulate paid fulfillment or payout actions.
+- Confirm the seller dashboard order-item count reflects only that seller’s rows in the sample order. The app does not currently provide seller order-list management or fulfillment actions; do not simulate paid fulfillment or payouts.
 
 **Admin**
 - Sign in and view the admin dashboard; confirm both customer and seller records are visible.

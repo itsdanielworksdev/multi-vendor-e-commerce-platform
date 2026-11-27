@@ -48,13 +48,44 @@ export function readLocalSupabaseEnv() {
   return values
 }
 
+const databaseCredentialName = /supabase|postgres|database_url/i
+const dotenvFiles = ['.env', '.env.local', '.env.development', '.env.development.local']
+
+function getDotenvDatabaseVariableNames() {
+  const names = new Set()
+  for (const filename of dotenvFiles) {
+    try {
+      const contents = readFileSync(path.join(projectRoot, filename), 'utf8')
+      for (const line of contents.split(/\r?\n/)) {
+        const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/)
+        if (match && databaseCredentialName.test(match[1])) names.add(match[1])
+      }
+    } catch {
+      // Optional dotenv files are absent in some local setups.
+    }
+  }
+  return [...names]
+}
+
+export function clearHostedDatabaseCredentials(environment, extraNames = []) {
+  const sanitized = { ...environment }
+  const names = new Set([...Object.keys(environment), ...extraNames])
+  for (const name of names) {
+    if (databaseCredentialName.test(name)) sanitized[name] = ''
+  }
+  return sanitized
+}
+
 export function localEnvironment() {
   const values = readLocalSupabaseEnv()
   return {
-    ...process.env,
+    ...clearHostedDatabaseCredentials(process.env, getDotenvDatabaseVariableNames()),
     SUPABASE_URL: values.NEXT_PUBLIC_SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY: values.LOCAL_SUPABASE_SERVICE_ROLE_KEY,
     SUPABASE_SECRET_KEY: values.LOCAL_SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_ANON_KEY: values.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    SUPABASE_PUBLISHABLE_KEY: values.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    SUPABASE_JWT_SECRET: '',
     KV_REST_API_URL: '',
     KV_REST_API_TOKEN: '',
     PAYSTACK_SECRET_KEY: '',
