@@ -41,7 +41,7 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 
 - Seller applications with administrator review.
 - Role-protected seller overview with store details, catalog counts, and low-stock visibility.
-- Product creation, editing, draft/publish/archive controls, and inventory quantity management. Listings can be archived; seller hard-delete is not implemented.
+- Product creation, editing, draft/publish/archive controls, and inventory quantity management. Sellers can confirm an archive action to hide a listing without deleting it; archived products and their historical order references remain in the database. Hard deletion is intentionally not exposed.
 - Public seller storefronts for approved sellers with active products.
 
 Image uploads, order fulfillment, and seller analytics are not implemented. Product records currently store an `image_url`; the application does not provide an upload workflow.
@@ -111,7 +111,8 @@ The repository does not include a catalog seed script or a Supabase CLI project 
 - Database tables use RLS policies for user-, seller-, and administrator-scoped access.
 - Role changes and seller-application reviews are enforced by database functions that perform their own administrator checks.
 - Server Actions validate submitted values and verify the current user and seller/admin role before changing marketplace records.
-- Seller listing writes are scoped to the authenticated seller; customer order-history queries are scoped to the signed-in buyer and backed by the existing RLS policies.
+- Seller listing writes are scoped to the authenticated seller in Server Actions. Migration `202611270005_seller_archive_rls.sql` also limits seller product updates to approved seller accounts; apply it before relying on the stricter database policy.
+- Product removal is a confirmed archive operation, not a hard delete, so existing order-item snapshots and product references are preserved.
 - Inventory and price inputs are validated on the server; no client-submitted total is used to place an order.
 - Authentication rate limits use Upstash; the rate-limit check fails closed when its required configuration is unavailable.
 - Do not expose privileged database credentials in browser code or commit secrets. The application uses Supabase's public publishable key (with support for the legacy anon-key variable); it does not require a service-role key in the client.
@@ -142,6 +143,7 @@ pnpm install
    - `supabase/migrations/202611270002_grant_public_admin_check.sql`
    - `supabase/migrations/202611270003_public_catalog_sellers.sql`
    - `supabase/migrations/202611270004_marketplace_cart_addresses.sql`
+   - `supabase/migrations/202611270005_seller_archive_rls.sql`
 3. Configure Supabase Auth for email and password sign-in. Add the local callback `http://localhost:3000/auth/callback` to the allowed redirect URLs, and add the appropriate callback URL for each deployed environment.
 4. Create a local `.env.local` file in the repository root and set the variables listed below.
 
@@ -225,13 +227,13 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 3 — Product browsing, search, and filtering**
 - [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order-history pages are available; the connected live database currently has no orders, so real-record history has not been verified. Order placement remains paused until Paystack is integrated.
 - [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are implemented; authenticated use has not been end-to-end tested.
-- [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Hard deletion is not implemented and seller ownership/inventory behavior remains pending authenticated verification.
+- [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Archiving is reversible and preserves order history; hard deletion is intentionally unavailable. Cart quantities are checked against product stock, but cross-customer time-limited reservations and oversell prevention are not implemented or verified.
 - [ ] **Stage 7 — Paystack payment integration** — Intentionally paused; no payment code or charge flow is enabled.
 - [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are implemented; authenticated admin workflows are not yet verified. Fulfillment actions remain pending checkout.
-- [ ] **Stage 9 — Automated testing and security review** — The 10-test Vitest suite and TypeScript check pass. Browser checks confirmed protected routes redirect unauthenticated users to sign-in, and the configured RLS policies were inspected. Authenticated seller/admin workflows, cross-seller isolation, live order history, inventory concurrency/overselling, and database integration tests remain unverified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
+- [ ] **Stage 9 — Automated testing and security review** — At this revision, `pnpm test` passes all 10 unit tests and `pnpm exec tsc --noEmit` completes successfully. The browser confirmed unauthenticated `/seller/products` requests redirect to sign-in, but the authenticated archive control, seller/admin workflows, cross-seller isolation, live order history, inventory concurrency/overselling, and database integration tests remain unverified. No isolated staging project or test accounts were created: the team is at its two-active-free-project limit, and neither existing Supabase project was paused or modified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
 - [ ] **Stage 10 — Production deployment and portfolio documentation** — A Vercel Production deployment is Ready and follows `main`, but draft PR #3 is not merged and its changes are not live in production. Payment integration and production workflow validation remain pending.
 
-Remaining work includes product hard-delete, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, authenticated end-to-end tests with safe test data, live-database security verification, and confirming the merged revision's production deployment.
+Remaining work includes isolated staging and representative test accounts, authenticated customer/seller/admin browser tests, cross-seller isolation checks, order-history verification against seeded staging records, atomic cross-customer inventory reservations, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security verification, and confirming the merged revision's production deployment. Do not use either existing Supabase project as staging without explicit approval.
 
 ## License
 

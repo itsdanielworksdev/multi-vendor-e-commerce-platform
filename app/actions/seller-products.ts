@@ -71,6 +71,31 @@ export async function createSellerProductAction(_state: AuthActionState, formDat
   redirect('/seller/products')
 }
 
+export async function archiveSellerProductAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {
+  const productId = text(formData, 'product_id', 36)
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) return { kind: 'error', message: 'Choose a valid listing.' }
+
+  const seller = await getApprovedSeller()
+  if (!seller) return { kind: 'error', message: 'An approved seller account is required to archive a listing.' }
+
+  const { data: product, error } = await seller.supabase.from('products').update({
+    status: 'archived',
+    updated_at: new Date().toISOString(),
+  }).eq('id', productId).eq('seller_id', seller.user.id).select('slug').maybeSingle()
+
+  if (error || !product) {
+    console.error('[seller] Product archive failed:', error?.code ?? 'not_found')
+    return { kind: 'error', message: 'We could not archive this listing. Confirm it still belongs to your store and try again.' }
+  }
+
+  revalidatePath('/seller/dashboard')
+  revalidatePath('/seller/products')
+  revalidatePath(`/products/${product.slug}`)
+  revalidatePath(`/stores/${seller.user.id}`)
+  revalidatePath('/')
+  return { kind: 'success', message: 'Listing archived. Historical order records remain intact.' }
+}
+
 export async function updateSellerProductAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {
   const productId = text(formData, 'product_id', 36)
   const status = text(formData, 'status', 16)

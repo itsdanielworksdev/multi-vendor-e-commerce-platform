@@ -460,9 +460,18 @@ main { overflow: hidden; }
 .seller-store-card__actions > .button { min-height: 38px; padding: 0 13px; border: 0; font-size: 10px; }
 .seller-store-card__actions > .button--light { border: 1px solid #d8d7cb; }
 .seller-products-panel__actions .text-link { margin: 0; }
-.seller-product-row--link { color: inherit; text-decoration: none; transition: background .18s ease; }
+.seller-product-row--link { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: space-between; gap: 18px; color: inherit; text-decoration: none; transition: background .18s ease; }
 .seller-product-row--link:hover { background: #f8f6ef; }
 .seller-product-edit { color: #8a5b43; font-size: 9px; text-decoration: underline; text-underline-offset: 3px; }
+.seller-product-archive { flex: 0 0 auto; }
+.seller-product-archive__trigger, .seller-product-archive__cancel { padding: 6px 2px; border: 0; border-bottom: 1px solid #bd7653; background: transparent; color: #8a5b43; font: inherit; font-size: 10px; cursor: pointer; }
+.seller-product-archive__trigger:focus-visible, .seller-product-archive__cancel:focus-visible { outline: 2px solid #496454; outline-offset: 3px; }
+.seller-product-archive__confirm { display: grid; max-width: 230px; gap: 8px; color: #657268; font-size: 9px; line-height: 1.5; }
+.seller-product-archive__confirm p { margin: 0; }
+.seller-product-archive__actions { display: flex; align-items: center; gap: 10px; }
+.seller-product-archive__actions .button { min-height: 32px; padding: 0 10px; font-size: 9px; }
+.seller-product-archive__status { color: #657268; font-size: 10px; }
+.seller-product-archive .auth-message { max-width: 230px; margin: 6px 0 0; font-size: 9px; }
 .product-editor-panel { max-width: 780px; }
 .product-editor-panel > h2 { margin-bottom: 8px; }
 .product-editor-form { max-width: 620px; }
@@ -505,7 +514,8 @@ main { overflow: hidden; }
   .seller-store-card__actions { flex-wrap: wrap; }
   .seller-products-panel__heading { align-items: flex-start; flex-direction: column; }
   .seller-products-panel__actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
-  .seller-product-row--link { gap: 10px; }
+  .seller-product-row--link { width: 100%; flex: 0 0 auto; gap: 10px; }
+  .seller-product-archive { align-self: flex-start; margin-left: 47px; }
   .product-editor-form__row { grid-template-columns: 1fr; }
   .admin-category-row__controls, .admin-product-row__controls { grid-template-columns: 1fr 1fr; }
   .admin-category-row__controls .button, .admin-product-row__controls .button { grid-column: 1 / -1; justify-self: start; }
