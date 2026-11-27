@@ -5,7 +5,7 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl
   const code = searchParams.get('code')
   const candidate = searchParams.get('next') ?? '/account'
-  const next = candidate.startsWith('/') && !candidate.startsWith('//') ? candidate : '/account'
+  const next = candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\') ? candidate : '/account'
 
   if (code) {
     const supabase = await createClient()
