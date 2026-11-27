@@ -224,6 +224,7 @@ main { overflow: hidden; }
   .search-box input { position: absolute; top: 111px; left: 5%; z-index: 6; width: 90%; padding: 12px; background: var(--background); border: 1px solid var(--border); display: none; }
   .search-box:focus-within input { display: block; }
   .account-link { display: none; }
+  .account-link--primary { display: inline-flex; font-size: 10px; }
   .mobile-menu-button { display: grid; place-items: center; }
   .category-strip { height: 39px; justify-content: flex-start; gap: 22px; padding: 0 5%; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
   .category-strip::-webkit-scrollbar { display: none; }
@@ -258,4 +259,69 @@ main { overflow: hidden; }
   .site-footer > span { grid-column: 1 / -1; grid-row: 2; }
   .site-footer > div { gap: 12px; }
   .site-footer small { grid-row: 3; }
+}
+
+.auth-shell { min-height: 100svh; display: grid; place-items: center; padding: 38px 20px; background: radial-gradient(ellipse at 18% 14%, #e8ebdf 0, transparent 35%), #f7f5ed; }
+.auth-card { width: min(100%, 468px); padding: clamp(28px, 6vw, 54px); background: #fffdf8; border: 1px solid #e6e2d8; box-shadow: 0 18px 60px #293d330d; }
+.auth-wordmark { margin-bottom: 38px; }
+.auth-card > .eyebrow { margin: 0 0 14px; }
+.auth-card h1, .account-intro h1 { margin: 0; color: #293d33; font: 400 clamp(38px, 7vw, 50px)/1.02 Georgia, 'Times New Roman', serif; letter-spacing: -.055em; }
+.auth-description { color: #68756c; font-size: 13px; line-height: 1.75; margin: 14px 0 27px; }
+.auth-description strong { color: #34483a; font-weight: 600; overflow-wrap: anywhere; }
+.auth-form, .account-form { display: flex; flex-direction: column; gap: 16px; }
+.auth-field { display: flex; flex-direction: column; gap: 7px; color: #46564b; font-size: 11px; font-weight: 600; }
+.auth-field input, .auth-field textarea { width: 100%; min-height: 45px; padding: 11px 12px; color: #293d33; border: 1px solid #dcdcd2; border-radius: 2px; background: #fffefa; font-size: 13px; font-weight: 400; outline: none; }
+.auth-field textarea { min-height: 100px; resize: vertical; line-height: 1.6; }
+.auth-field input:focus, .auth-field textarea:focus, .admin-role-form select:focus { border-color: #496454; box-shadow: 0 0 0 3px #49645422; }
+.auth-submit { width: 100%; margin-top: 3px; border: 0; cursor: pointer; }
+.auth-submit:disabled, .account-form button:disabled { opacity: .6; cursor: wait; }
+.auth-message { margin: 0; font-size: 12px; line-height: 1.55; }
+.auth-message--error { color: #9d4336; }
+.auth-message--success { color: #315a42; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-top: 20px; color: #657268; font-size: 11px; }
+.auth-links a, .auth-links span a, .auth-back { color: #334c3c; text-decoration: underline; text-decoration-color: #bf805d; text-underline-offset: 4px; }
+.auth-back { display: inline-flex; gap: 8px; margin-top: 36px; color: #69756b; font-size: 10px; text-decoration: none; }
+.auth-back:hover { color: #bd7653; }
+.account-shell { width: min(100% - 40px, 1060px); margin: 0 auto; padding: 30px 0 80px; overflow: visible; }
+.account-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 24px; border-bottom: 1px solid #e3e0d6; }
+.account-header .button { min-height: 38px; }
+.account-intro { padding: clamp(35px, 7vw, 68px) 0 32px; }
+.account-intro .eyebrow { margin: 0 0 14px; }
+.account-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 18px; margin-bottom: 18px; }
+.account-panel { min-width: 0; padding: clamp(22px, 4vw, 34px); border: 1px solid #e4e1d7; background: #fffdf8; }
+.account-panel--wide { margin-top: 18px; }
+.account-panel > .eyebrow { margin: 0 0 12px; }
+.account-panel h2 { margin: 0 0 16px; color: #293d33; font: 400 27px/1.15 Georgia, 'Times New Roman', serif; letter-spacing: -.04em; }
+.account-muted { max-width: 64ch; color: #6c786f; font-size: 12px; line-height: 1.75; }
+.account-form { max-width: 520px; margin-top: 20px; }
+.account-form > .button { align-self: flex-start; border: 0; cursor: pointer; }
+.role-pill { display: inline-flex; align-items: center; width: max-content; padding: 7px 10px; border-radius: 100px; color: #355540; background: #e6ede4; text-transform: capitalize; font-size: 10px; letter-spacing: .04em; }
+.account-panel .text-link { margin-top: 12px; }
+.admin-console { display: grid; gap: 18px; }
+.seller-review-list { display: grid; gap: 10px; }
+.seller-review { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid #e8e5dc; }
+.seller-review h3 { margin: 0; font: 400 20px/1.2 Georgia, serif; color: #293d33; }
+.seller-review p { max-width: 60ch; margin: 8px 0; color: #6c786f; font-size: 12px; line-height: 1.65; }
+.seller-review small, .admin-profile-row code { color: #869087; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.seller-review__actions { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.seller-review__actions form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.seller-review__actions .button, .admin-role-form .button { min-height: 36px; padding: 0 12px; border: 0; cursor: pointer; }
+.admin-profile-list { margin-top: 20px; }
+.admin-profile-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid #e8e5dc; }
+.admin-profile-row > div:first-child { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.admin-profile-row strong { color: #34483a; font-size: 12px; font-weight: 600; }
+.admin-role-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.admin-role-form select { min-height: 36px; border: 1px solid #dcdcd2; background: #fffefa; padding: 0 10px; color: #34483a; font-size: 11px; }
+.admin-role-form .auth-message { flex-basis: 100%; text-align: right; }
+@media (max-width: 680px) {
+  .account-shell { width: min(100% - 32px, 540px); padding-top: 18px; }
+  .account-grid { grid-template-columns: 1fr; }
+  .account-intro { padding-top: 42px; }
+  .seller-review, .admin-profile-row { align-items: stretch; flex-direction: column; }
+  .seller-review__actions { align-items: flex-start; }
+  .seller-review__actions form, .admin-role-form { justify-content: flex-start; }
+  .admin-role-form .auth-message { text-align: left; }
+  .auth-shell { padding: 18px; }
+  .auth-card { padding: 28px 23px; }
+  .auth-wordmark { margin-bottom: 32px; }
 }
