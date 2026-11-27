@@ -466,6 +466,19 @@ begin
     '* * * * *',
     'select public.expire_inventory_reservations();'
   );
+
+  if (select count(*) from cron.job j where j.jobname = 'expire-inventory-reservations') <> 1
+     or not exists (
+       select 1
+       from cron.job j
+       where j.jobname = 'expire-inventory-reservations'
+         and j.schedule = '* * * * *'
+         and j.command = 'select public.expire_inventory_reservations();'
+         and j.username = current_user
+         and j.active
+     ) then
+    raise exception 'inventory reservation expiry job was not registered correctly';
+  end if;
 end;
 $$;
 

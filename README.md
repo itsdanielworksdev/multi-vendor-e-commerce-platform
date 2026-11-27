@@ -218,18 +218,50 @@ pnpm exec tsc --noEmit
 
 ### Validate database migrations and inventory reservations locally
 
-Prerequisites: Docker and the Supabase CLI. These commands operate only on the local Supabase stack configured by `supabase/config.toml` (API `http://127.0.0.1:54321`, database `127.0.0.1:54322`). `supabase db reset` destroys and recreates that local database, then applies every migration in filename order; it does not connect to the linked Supabase project.
+Prerequisites: Node.js 20.9 or newer, pnpm, and Docker Desktop (or another running Docker-compatible container runtime). The Supabase CLI is included as a locked development dependency, so you do not need to install it globally. These steps use only the local stack configured by `supabase/config.toml` (API `http://127.0.0.1:54321`, database `127.0.0.1:54322`); none of the commands below target a linked or production project.
+
+1. Open a terminal in the repository folder and start Docker Desktop. Wait until Docker reports that its engine is running.
+2. Install the project dependencies and start the local Supabase services:
+
+   ```bash
+   pnpm install
+   pnpm exec supabase start
+   ```
+
+3. Confirm the local database image includes `pg_cron` before applying migrations:
+
+   ```bash
+   pnpm exec supabase db query "select name, default_version, installed_version from pg_available_extensions where name = 'pg_cron';"
+   ```
+
+   The result must include `pg_cron` with a non-empty `default_version`. `installed_version` can be empty at this point; migration `202611270006_inventory_reservations.sql` installs the extension.
+
+4. Recreate the local database and apply all migrations in filename order. This command permanently clears data in the local Supabase database before rebuilding it; it does not affect remote projects:
+
+   ```bash
+   pnpm supabase:local:reset
+   ```
+
+5. Create a separate local-only environment file, then seed the five test accounts and product fixtures:
+
+   ```bash
+   pnpm supabase:local:env
+   pnpm supabase:local:seed
+   ```
+
+6. Run the database-backed security and reservation tests:
+
+   ```bash
+   pnpm test:local:supabase
+   ```
+
+The migration installs `pg_cron`, registers one active `expire-inventory-reservations` job on the `* * * * *` schedule, and fails if its job registration is incorrect. To inspect the local registration manually after reset, run:
 
 ```bash
-pnpm install
-supabase start
-pnpm supabase:local:reset
-pnpm supabase:local:env
-pnpm supabase:local:seed
-pnpm test:local:supabase
+pnpm exec supabase db query "select jobname, schedule, command, username, active from cron.job where jobname = 'expire-inventory-reservations';"
 ```
 
-The test script checks that its URL resolves to loopback before using the local service-role key. It exercises authenticated isolation, concurrent reservations, stock exhaustion, expiry and stock release, cancellation/repeated cancellation, the service-role-only expiry/payment RPCs, and duplicate payment finalization. `pnpm supabase:local:env` writes a mode-`0600` `.env.local.supabase` file; keep it local and never commit it. To stop the local services afterward, run `supabase stop`.
+The suite checks the 15-minute reservation lifetime, stock exhaustion and concurrent reservations, expiry and stock release, cancellation and repeated cancellation, duplicate payment finalization, and Customer/Seller/Admin authorization and RLS boundaries. It verifies protected expiry/payment RPCs reject authenticated users. The helper refuses to run unless its URL is loopback and uses only the local service-role key. `pnpm supabase:local:env` writes `.env.local.supabase` with restricted file permissions; never commit it or reuse its test credentials outside the local stack. When finished, stop local containers with `pnpm exec supabase stop`. The local database reset is destructive to local test data, so save anything in that local database you want to keep before step 4.
 
 For an environment-specific `pg_cron` preflight, run this read-only SQL in that environment before applying the migration:
 

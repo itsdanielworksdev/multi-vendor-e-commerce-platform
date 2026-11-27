@@ -223,6 +223,35 @@ describe('local Supabase authenticated authorization', () => {
 })
 
 describe('local inventory reservation behavior', () => {
+  it('scopes order records to the Customer and Admin and line items to their Seller and Admin', async () => {
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 1 })
+    expect(added.error).toBeNull()
+    const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    if (reserved.error) throw reserved.error
+
+    const [ownOrder, otherCustomersOrder, sellersOrder, sellersLineItems, peersLineItems, adminsOrder, adminsLineItems] = await Promise.all([
+      clients.customer.from('orders').select('id').eq('id', reserved.data).maybeSingle(),
+      clients.customerTwo.from('orders').select('id').eq('id', reserved.data).maybeSingle(),
+      clients.seller.from('orders').select('id').eq('id', reserved.data).maybeSingle(),
+      clients.seller.from('order_items').select('id').eq('order_id', reserved.data),
+      clients.sellerPeer.from('order_items').select('id').eq('order_id', reserved.data),
+      clients.admin.from('orders').select('id').eq('id', reserved.data).maybeSingle(),
+      clients.admin.from('order_items').select('id').eq('order_id', reserved.data),
+    ])
+
+    expect([ownOrder, otherCustomersOrder, sellersOrder, sellersLineItems, peersLineItems, adminsOrder, adminsLineItems].map((result) => result.error)).toEqual([
+      null, null, null, null, null, null, null,
+    ])
+    expect(ownOrder.data?.id).toBe(reserved.data)
+    expect(otherCustomersOrder.data).toBeNull()
+    expect(sellersOrder.data).toBeNull()
+    expect(sellersLineItems.data).toHaveLength(1)
+    expect(peersLineItems.data).toEqual([])
+    expect(adminsOrder.data?.id).toBe(reserved.data)
+    expect(adminsLineItems.data).toHaveLength(1)
+  })
+
   it('rejects a reservation that exceeds on-hand stock', async () => {
     const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 5 })
     expect(added.error).toBeNull()
@@ -275,13 +304,28 @@ describe('local inventory reservation behavior', () => {
     const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
     if (reserved.error) throw reserved.error
 
+    const { data: reservedOrder, error: reservedOrderError } = await fixtureClient.from('orders')
+      .select('created_at,reservation_expires_at')
+      .eq('id', reserved.data)
+      .single()
+    if (reservedOrderError) throw reservedOrderError
+    const reservationLifetime = Date.parse(reservedOrder.reservation_expires_at) - Date.parse(reservedOrder.created_at)
+    expect(reservationLifetime).toBeGreaterThanOrEqual(14 * 60 * 1000 + 59 * 1000)
+    expect(reservationLifetime).toBeLessThanOrEqual(15 * 60 * 1000 + 5 * 1000)
+
     const { error: forceExpiryError } = await fixtureClient.from('orders')
       .update({ reservation_expires_at: new Date(Date.now() - 1000).toISOString() })
       .eq('id', reserved.data)
     if (forceExpiryError) throw forceExpiryError
 
-    const untrustedExpiry = await clients.customer.rpc('expire_inventory_reservations')
-    expect(untrustedExpiry.error).not.toBeNull()
+    const [customerExpiry, sellerExpiry, adminExpiry] = await Promise.all([
+      clients.customer.rpc('expire_inventory_reservations'),
+      clients.seller.rpc('expire_inventory_reservations'),
+      clients.admin.rpc('expire_inventory_reservations'),
+    ])
+    expect(customerExpiry.error).not.toBeNull()
+    expect(sellerExpiry.error).not.toBeNull()
+    expect(adminExpiry.error).not.toBeNull()
 
     const expired = await fixtureClient.rpc('expire_inventory_reservations')
     expect(expired.error).toBeNull()
@@ -330,6 +374,47 @@ describe('local inventory reservation behavior', () => {
     expect(product.reserved_count).toBe(0)
   })
 
+  it('prevents one payment reference from completing two different reservations', async () => {
+    const [customerAddress, secondAddress] = await Promise.all([
+      addTestAddress(clients.customer, userIds.customer),
+      addTestAddress(clients.customerTwo, userIds.customerTwo),
+    ])
+    const [firstCart, secondCart] = await Promise.all([
+      clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 2 }),
+      clients.customerTwo.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 2 }),
+    ])
+    expect(firstCart.error).toBeNull()
+    expect(secondCart.error).toBeNull()
+
+    const [firstReservation, secondReservation] = await Promise.all([
+      reserveCart(clients.customer, customerAddress, crypto.randomUUID()),
+      reserveCart(clients.customerTwo, secondAddress, crypto.randomUUID()),
+    ])
+    expect(firstReservation.error).toBeNull()
+    expect(secondReservation.error).toBeNull()
+
+    const sharedReference = 'local-payment-reference-collision'
+    const outcomes = await Promise.all([
+      fixtureClient.rpc('complete_inventory_reservation', {
+        p_order_id: firstReservation.data,
+        p_payment_reference: sharedReference,
+      }),
+      fixtureClient.rpc('complete_inventory_reservation', {
+        p_order_id: secondReservation.data,
+        p_payment_reference: sharedReference,
+      }),
+    ])
+    expect(outcomes.map((outcome) => outcome.error)).toEqual([null, null])
+    expect(outcomes.map((outcome) => outcome.data).sort()).toEqual([false, true])
+
+    const { data: product, error: productError } = await fixtureClient.from('products')
+      .select('inventory_count,reserved_count')
+      .eq('id', productIds.inventory)
+      .single()
+    if (productError) throw productError
+    expect(product).toMatchObject({ inventory_count: 3, reserved_count: 2 })
+  })
+
   it('converts a reservation to a sale once and ignores duplicate payment callbacks', async () => {
     const addressId = await addTestAddress(clients.customer, userIds.customer)
     const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 3 })
@@ -343,8 +428,14 @@ describe('local inventory reservation behavior', () => {
     expect(repeatedReservation.error).toBeNull()
 
     const callback = { p_order_id: reserved.data, p_payment_reference: 'local-test-payment-reference' }
-    const untrustedCompletion = await clients.customer.rpc('complete_inventory_reservation', callback)
-    expect(untrustedCompletion.error).not.toBeNull()
+    const [customerCompletion, sellerCompletion, adminCompletion] = await Promise.all([
+      clients.customer.rpc('complete_inventory_reservation', callback),
+      clients.seller.rpc('complete_inventory_reservation', callback),
+      clients.admin.rpc('complete_inventory_reservation', callback),
+    ])
+    expect(customerCompletion.error).not.toBeNull()
+    expect(sellerCompletion.error).not.toBeNull()
+    expect(adminCompletion.error).not.toBeNull()
 
     const [firstCompletion, repeatedCompletion] = await Promise.all([
       fixtureClient.rpc('complete_inventory_reservation', callback),
