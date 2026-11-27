@@ -4,7 +4,7 @@
 
 MarketPlace is a full-stack multi-vendor marketplace in active development. Customers can discover products, manage a persistent shopping bag, save delivery addresses, and review order history. Approved sellers can manage listings and inventory, while administrators can review seller applications and manage the marketplace catalog.
 
-> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order history are implemented. Order placement and payment processing remain disabled until Paystack is integrated.
+> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order-history screens are implemented. Authenticated workflows and live-data behavior have not yet been verified end to end. Seller hard-delete is not implemented. Order placement and payment processing remain disabled until Paystack is integrated.
 
 ## Contents
 
@@ -41,7 +41,7 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 
 - Seller applications with administrator review.
 - Role-protected seller overview with store details, catalog counts, and low-stock visibility.
-- Product creation, editing, draft/publish/archive controls, and inventory quantity management.
+- Product creation, editing, draft/publish/archive controls, and inventory quantity management. Listings can be archived; seller hard-delete is not implemented.
 - Public seller storefronts for approved sellers with active products.
 
 Image uploads, order fulfillment, and seller analytics are not implemented. Product records currently store an `image_url`; the application does not provide an upload workflow.
@@ -214,7 +214,7 @@ The application is built with Next.js and is suitable for deployment to Vercel w
 - Provisioning the first administrator through a trusted database workflow.
 - Adding categories and active products through a trusted database workflow.
 
-Payment processing and order placement are not ready for production because they have not been implemented. No deployment URL is documented here because a production deployment has not been verified as part of this README update.
+A Ready Vercel Production deployment exists at [multi-vendor-e-commerce-platform-itsdanielworksdev1.vercel.app](https://multi-vendor-e-commerce-platform-itsdanielworksdev1.vercel.app). It currently follows `main`; draft PR #3 is not merged, so its changes are not in that production deployment. After the PR is approved and merged, Vercel must finish a new production deployment before those changes are live. Payment processing and order placement remain disabled. Authenticated production workflows and environment readiness have not been verified.
 
 ## Roadmap
 
@@ -223,15 +223,15 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 1 — Project foundation and storefront design**
 - [x] **Stage 2 — Supabase database, authentication, and authorization**
 - [x] **Stage 3 — Product browsing, search, and filtering**
-- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order history are available; order placement remains paused until Paystack is integrated.
-- [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are available.
-- [x] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update stock on listings.
+- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order-history pages are available; the connected live database currently has no orders, so real-record history has not been verified. Order placement remains paused until Paystack is integrated.
+- [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are implemented; authenticated use has not been end-to-end tested.
+- [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Hard deletion is not implemented and seller ownership/inventory behavior remains pending authenticated verification.
 - [ ] **Stage 7 — Paystack payment integration** — Intentionally paused; no payment code or charge flow is enabled.
-- [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are available; fulfillment actions remain pending checkout.
-- [x] **Stage 9 — Automated testing and security review** — Vitest covers listing validation and slug rules; authorization and existing RLS boundaries were reviewed for the implemented flows.
-- [ ] **Stage 10 — Production deployment and portfolio documentation** — Production readiness is pending completion of checkout and payment integration.
+- [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are implemented; authenticated admin workflows are not yet verified. Fulfillment actions remain pending checkout.
+- [ ] **Stage 9 — Automated testing and security review** — The 10-test Vitest suite and TypeScript check pass. Browser checks confirmed protected routes redirect unauthenticated users to sign-in, and the configured RLS policies were inspected. Authenticated seller/admin workflows, cross-seller isolation, live order history, inventory concurrency/overselling, and database integration tests remain unverified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
+- [ ] **Stage 10 — Production deployment and portfolio documentation** — A Vercel Production deployment is Ready and follows `main`, but draft PR #3 is not merged and its changes are not live in production. Payment integration and production workflow validation remain pending.
 
-Remaining work includes product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security tests, and production deployment. These items are planned, not current features.
+Remaining work includes product hard-delete, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, authenticated end-to-end tests with safe test data, live-database security verification, and confirming the merged revision's production deployment.
 
 ## License
 
