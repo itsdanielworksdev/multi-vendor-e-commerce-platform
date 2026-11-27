@@ -1,10 +1,11 @@
 import Link from 'next/link'
+import { formatMoney } from '@/lib/marketplace/money'
 
 type SellerProduct = {
   id: string
   name: string
   slug: string
-  price: number
+  price: string
   currency: string
   inventory_count: number
   status: 'draft' | 'active' | 'archived'
@@ -20,14 +21,6 @@ type SellerDashboardProps = {
   activeProducts: number
   lowStockProducts: number
   orderItems: number
-}
-
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(price))
-  } catch {
-    return `${currency} ${Number(price).toFixed(2)}`
-  }
 }
 
 function formatDate(date: string) {
@@ -61,7 +54,7 @@ export function SellerDashboard({ sellerId, storeName, biography, products, tota
       {products.length ? <div className="seller-product-list">
         {products.map((product) => <Link className="seller-product-row seller-product-row--link" href={`/seller/products/${product.id}/edit`} key={product.id}>
           <div className="seller-product-row__identity"><span className={`seller-product-swatch seller-product-swatch--${product.status}`} aria-hidden="true" /><div><strong>{product.name}</strong><small>Added {formatDate(product.created_at)}</small></div></div>
-          <div className="seller-product-row__details"><span className={`seller-product-status seller-product-status--${product.status}`}>{product.status}</span><span>{product.inventory_count} in stock</span><strong>{formatPrice(product.price, product.currency)}</strong><span className="seller-product-edit">Edit</span></div>
+          <div className="seller-product-row__details"><span className={`seller-product-status seller-product-status--${product.status}`}>{product.status}</span><span>{product.inventory_count} in stock</span><strong>{formatMoney(product.price, product.currency)}</strong><span className="seller-product-edit">Edit</span></div>
         </Link>)}
       </div> : <div className="seller-products-empty"><span className="seller-products-empty__index">01</span><div><h3>Your first listing is the next step.</h3><p>Your seller access is active. Create a draft, set its price and available stock, then publish when it is ready for shoppers.</p><Link className="text-link" href="/seller/products/new">Create your first product <span aria-hidden="true">→</span></Link></div></div>}
       <p className="seller-dashboard-note">Product editing and inventory are available. Order fulfillment and payouts remain unavailable until checkout and Paystack payments are implemented.</p>

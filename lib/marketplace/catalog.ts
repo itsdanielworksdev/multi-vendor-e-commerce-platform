@@ -9,7 +9,7 @@ export type CatalogProduct = {
   name: string
   slug: string
   description: string
-  price: number
+  price: string
   currency: string
   inventory_count: number
   image_url: string | null
@@ -50,7 +50,7 @@ export async function getPublicCatalog() {
       .filter((product) => sellerById.has(product.seller_id) && categoryById.has(product.category_id))
       .map((product) => ({
         ...product,
-        price: Number(product.price),
+        price: String(product.price),
         category: categoryById.get(product.category_id) ?? null,
         seller: sellerById.get(product.seller_id) ?? null,
       })) as CatalogProduct[],
@@ -84,7 +84,7 @@ export async function getPublicProduct(slug: string) {
 
   return {
     ...product,
-    price: Number(product.price),
+    price: String(product.price),
     category: category as CatalogCategory,
     seller,
   } as CatalogProduct

@@ -10,7 +10,8 @@ type SellerProduct = {
   id: string
   name: string
   description: string
-  price: number
+  price: string
+  currency: string
   inventory_count: number
   category_id: string
   status: 'draft' | 'active' | 'archived'
@@ -34,12 +35,13 @@ export function SellerProductForm({ categories, product }: SellerProductFormProp
     </select></label>
     <label className="auth-field" htmlFor="product-description">Description<textarea id="product-description" name="description" defaultValue={product?.description ?? ''} maxLength={10_000} rows={6} /></label>
     <div className="product-editor-form__row">
-      <label className="auth-field" htmlFor="product-price">Price (USD)<input id="product-price" name="price" type="number" min="0" max="9999999999.99" step="0.01" defaultValue={product?.price ?? ''} required /></label>
+      <label className="auth-field" htmlFor="product-price">Price ({product?.currency === 'USD' ? 'USD — current listing currency' : '₦ NGN'})<input id="product-price" name="price" type="number" min="0" max="9999999999.99" step="0.01" defaultValue={product?.price ?? ''} aria-describedby="product-price-note" required /></label>
       <label className="auth-field" htmlFor="product-inventory">Inventory quantity<input id="product-inventory" name="inventory_count" type="number" min="0" max="2147483647" step="1" defaultValue={product?.inventory_count ?? 0} required /></label>
     </div>
     {product && <label className="auth-field" htmlFor="product-status">Listing status<select id="product-status" name="status" defaultValue={product.status}>
       <option value="draft">Draft</option><option value="active">Published</option><option value="archived">Archived</option>
     </select></label>}
+    <p className="account-muted" id="product-price-note">{product?.currency === 'USD' ? 'This existing USD listing remains USD. Its price will not be converted or relabeled; use the existing currency when editing it.' : 'Prices are entered in Nigerian Naira (₦ NGN). Existing listings in other currencies are never converted automatically.'}</p>
     {!product && <p className="account-muted">New listings start as drafts. You can publish them after saving.</p>}
     {state.message && <p className={`auth-message auth-message--${state.kind ?? 'success'}`} role={state.kind === 'error' ? 'alert' : 'status'}>{state.message}</p>}
     <div className="product-editor-form__actions"><button className="button button--dark" type="submit" disabled={pending}>{pending ? 'Saving…' : product ? 'Save listing' : 'Create draft'}</button><Link className="text-link" href="/seller/products">Cancel</Link></div>

@@ -4,17 +4,10 @@ import Image from 'next/image'
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Menu, Search, ShoppingBag, Sparkles, X } from 'lucide-react'
 import type { CatalogCategory, CatalogProduct } from '@/lib/marketplace/catalog'
+import { compareDecimalAmounts, formatMoney } from '@/lib/marketplace/money'
 
 type Props = { products: CatalogProduct[]; categories: CatalogCategory[]; error?: boolean }
 const pageSize = 8
-
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(price)
-  } catch {
-    return `${currency} ${price.toFixed(2)}`
-  }
-}
 
 export function MarketplaceStorefront({ products, categories, error = false }: Props) {
   const [query, setQuery] = useState('')
@@ -29,8 +22,8 @@ export function MarketplaceStorefront({ products, categories, error = false }: P
       const matchesQuery = !normalizedQuery || `${product.name} ${product.seller?.store_name ?? ''} ${product.category?.name ?? ''} ${product.description}`.toLowerCase().includes(normalizedQuery)
       return matchesQuery && (category === 'all' || product.category?.slug === category)
     })
-    if (sort === 'price-low') result.sort((a, b) => a.price - b.price)
-    if (sort === 'price-high') result.sort((a, b) => b.price - a.price)
+    if (sort === 'price-low') result.sort((a, b) => compareDecimalAmounts(a.price, b.price))
+    if (sort === 'price-high') result.sort((a, b) => compareDecimalAmounts(b.price, a.price))
     if (sort === 'newest') result.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     return result
   }, [products, query, category, sort])
@@ -74,7 +67,7 @@ export function MarketplaceStorefront({ products, categories, error = false }: P
           <label className="catalog-filter"><span>Sort by</span><select value={sort} onChange={(event) => changeSort(event.target.value)}><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
           <label className="catalog-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search catalog</span><input value={query} onChange={(event) => changeQuery(event.target.value)} placeholder="Search products and makers" /></label>
         </div>
-        {error ? <div className="catalog-state" role="alert"><h3>We couldn’t load the collection.</h3><p>Please refresh in a moment to try again.</p></div> : visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product) => <article className="product-card" key={product.id}><a className="product-card__image" href={`/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.name}`}><Image src={product.image_url || '/placeholder.svg'} alt={product.name} fill sizes="(max-width: 620px) 45vw, (max-width: 1000px) 30vw, 23vw" /><span className="product-badge">INDEPENDENT MAKER</span></a><div className="product-details"><div><a className="product-name" href={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</a><p>{product.seller?.store_name ?? 'Independent maker'}</p></div><span className="product-price">{formatPrice(product.price, product.currency)}</span></div></article>)}</div> : <div className="empty-search"><Search size={24} /><p>{error ? 'The collection is unavailable.' : products.length ? 'No finds match those filters.' : 'The collection is being curated.'}</p>{(query || category !== 'all') && <button onClick={() => { changeQuery(''); changeCategory('all') }}>Clear filters</button>}</div>}
+        {error ? <div className="catalog-state" role="alert"><h3>We couldn’t load the collection.</h3><p>Please refresh in a moment to try again.</p></div> : visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product) => <article className="product-card" key={product.id}><a className="product-card__image" href={`/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.name}`}><Image src={product.image_url || '/placeholder.svg'} alt={product.name} fill sizes="(max-width: 620px) 45vw, (max-width: 1000px) 30vw, 23vw" /><span className="product-badge">INDEPENDENT MAKER</span></a><div className="product-details"><div><a className="product-name" href={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</a><p>{product.seller?.store_name ?? 'Independent maker'}</p></div><span className="product-price">{formatMoney(product.price, product.currency)}</span></div></article>)}</div> : <div className="empty-search"><Search size={24} /><p>{error ? 'The collection is unavailable.' : products.length ? 'No finds match those filters.' : 'The collection is being curated.'}</p>{(query || category !== 'all') && <button onClick={() => { changeQuery(''); changeCategory('all') }}>Clear filters</button>}</div>}
         {!error && pageCount > 1 && <nav className="pagination" aria-label="Catalog pages"><button onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1}>Previous</button><span>Page {page} of {pageCount}</span><button onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page === pageCount}>Next</button></nav>}
       </section>
 

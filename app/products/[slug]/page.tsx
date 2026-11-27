@@ -4,14 +4,7 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import { AddToCartForm } from '@/components/cart/cart-controls'
 import { getPublicProduct } from '@/lib/marketplace/catalog'
-
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(price)
-  } catch {
-    return `${currency} ${price.toFixed(2)}`
-  }
-}
+import { formatMoney } from '@/lib/marketplace/money'
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -29,7 +22,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <p className="eyebrow">{product.category?.name ?? 'Independent design'}</p>
             <h1>{product.name}</h1>
             <p className="product-detail-maker">Made by <strong>{product.seller?.store_name ?? 'Independent maker'}</strong></p>
-            <p className="product-detail-price">{formatPrice(product.price, product.currency)}</p>
+            <p className="product-detail-price">{formatMoney(product.price, product.currency)}</p>
             <div className="product-detail-rule" />
             <p className="product-detail-description">{product.description || 'A considered piece from an independent maker, made with care and chosen to stay.'}</p>
             <p className={`stock-note ${product.inventory_count > 0 ? '' : 'stock-note--out'}`}>{product.inventory_count > 0 ? `${product.inventory_count} available` : 'Currently unavailable'}</p>

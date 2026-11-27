@@ -14,12 +14,12 @@ describe('seller product rules', () => {
     expect(sellerProductSchema.parse(validProduct)).toMatchObject({
       name: 'Linen Table Runner',
       description: 'Woven by hand.',
-      price: 42.5,
+      price: '42.50',
       inventoryCount: 12,
     })
   })
 
-  it.each(['1.234', '-1', '1e3', '10,00'])('rejects unsafe or ambiguous price input %s', (price) => {
+  it.each(['1.234', '-1', '1e3', '10,00', '10000000000'])('rejects unsafe or ambiguous price input %s', (price) => {
     expect(sellerProductSchema.safeParse({ ...validProduct, price }).success).toBe(false)
   })
 

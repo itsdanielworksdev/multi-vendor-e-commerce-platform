@@ -3,18 +3,11 @@
 import { useActionState } from 'react'
 import { createCategoryAction, moderateProductAction, updateCategoryAction } from '@/app/actions/admin-marketplace'
 import type { AuthActionState } from '@/components/auth/auth-form'
+import { formatMoney } from '@/lib/marketplace/money'
 
 type Category = { id: string; name: string; slug: string; description: string; position: number; is_active: boolean }
-type Product = { id: string; name: string; slug: string; seller_name: string; category_name: string; price: number; currency: string; inventory_count: number; status: 'draft' | 'active' | 'archived' }
-type Order = { id: string; buyer_id: string; status: string; currency: string; total: number; created_at: string }
-
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(price))
-  } catch {
-    return `${currency} ${Number(price).toFixed(2)}`
-  }
-}
+type Product = { id: string; name: string; slug: string; seller_name: string; category_name: string; price: string; currency: string; inventory_count: number; status: 'draft' | 'active' | 'archived' }
+type Order = { id: string; buyer_id: string; status: string; currency: string; total: string; created_at: string }
 
 function CategoryCreateForm() {
   const [state, formAction, pending] = useActionState<AuthActionState, FormData>(createCategoryAction, {})
@@ -46,7 +39,7 @@ function ProductEditor({ product }: { product: Product }) {
   const [state, formAction, pending] = useActionState<AuthActionState, FormData>(moderateProductAction, {})
   return <form action={formAction} className="admin-product-row">
     <input type="hidden" name="product_id" value={product.id} />
-    <div className="admin-product-row__identity"><strong>{product.name}</strong><span>{product.seller_name} · {product.category_name}</span><small>{formatPrice(product.price, product.currency)} · /{product.slug}</small></div>
+    <div className="admin-product-row__identity"><strong>{product.name}</strong><span>{product.seller_name} · {product.category_name}</span><small>{formatMoney(product.price, product.currency)} · /{product.slug}</small></div>
     <div className="admin-product-row__controls">
       <label className="auth-field" htmlFor={`product-stock-${product.id}`}>Inventory<input id={`product-stock-${product.id}`} name="inventory_count" type="number" min="0" max="2147483647" step="1" defaultValue={product.inventory_count} required /></label>
       <label className="auth-field" htmlFor={`product-status-${product.id}`}>Status<select id={`product-status-${product.id}`} name="status" defaultValue={product.status}><option value="draft">Draft</option><option value="active">Published</option><option value="archived">Archived</option></select></label>
@@ -73,7 +66,7 @@ export function AdminMarketplaceManager({ categories, products, orders }: { cate
       <p className="eyebrow">ORDER VISIBILITY</p><h2 id="admin-orders-title">Recent orders</h2>
       {orders.length ? <div className="admin-order-list">{orders.map((order) => <article className="admin-order-row" key={order.id}>
         <div><strong>Order {order.id.slice(0, 8)}</strong><small>Buyer {order.buyer_id.slice(0, 8)} · {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(order.created_at))}</small></div>
-        <div><span className="role-pill">{order.status}</span><strong>{formatPrice(order.total, order.currency)}</strong></div>
+        <div><span className="role-pill">{order.status}</span><strong>{formatMoney(order.total, order.currency)}</strong></div>
       </article>)}</div> : <p className="account-muted">No orders are recorded yet. Checkout and payment remain disabled until the Paystack stage is completed.</p>}
     </section>
   </div>

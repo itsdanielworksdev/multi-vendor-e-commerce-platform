@@ -33,7 +33,7 @@ export default async function AdminPage() {
   const categoryNames = new Map((categories ?? []).map((category) => [category.id, category.name]))
   const managedProducts = (products ?? []).map((product) => ({
     ...product,
-    price: Number(product.price),
+    price: String(product.price),
     seller_name: sellerNames.get(product.seller_id) ?? 'Marketplace seller',
     category_name: categoryNames.get(product.category_id) ?? 'Uncategorized',
   }))
@@ -43,7 +43,7 @@ export default async function AdminPage() {
     <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> ADMINISTRATION</p><h1>Marketplace access.</h1><p className="auth-description">Review seller access, manage catalog visibility and stock, and monitor recent orders.</p></section>
     {loadError ? <p className="auth-message auth-message--error" role="alert">The admin data could not be loaded.</p> : <>
       <AdminConsole profiles={profiles ?? []} sellers={sellers ?? []} />
-      <AdminMarketplaceManager categories={categories ?? []} products={managedProducts} orders={(orders ?? []).map((order) => ({ ...order, total: Number(order.total) }))} />
+      <AdminMarketplaceManager categories={categories ?? []} products={managedProducts} orders={(orders ?? []).map((order) => ({ ...order, total: String(order.total) }))} />
     </>}
   </main>
 }

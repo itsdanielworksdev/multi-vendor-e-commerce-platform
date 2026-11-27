@@ -27,6 +27,6 @@ export default async function SellerProductsPage() {
   return <main className="account-shell seller-dashboard-shell">
     <header className="account-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><div className="seller-header-actions"><Link className="text-link" href="/seller/dashboard">Dashboard</Link><SignOutForm /></div></header>
     <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> SELLER WORKSPACE</p><h1>Product inventory.</h1><p className="auth-description">Manage the details shoppers see and keep available quantities current.</p></section>
-    {error ? <p className="auth-message auth-message--error" role="alert">We couldn&apos;t load your inventory. Refresh the page to try again.</p> : <SellerProductList products={(products ?? []).map((product) => ({ ...product, price: Number(product.price) }))} totalProducts={count ?? 0} />}
+    {error ? <p className="auth-message auth-message--error" role="alert">We couldn&apos;t load your inventory. Refresh the page to try again.</p> : <SellerProductList products={(products ?? []).map((product) => ({ ...product, price: String(product.price) }))} totalProducts={count ?? 0} />}
   </main>
 }

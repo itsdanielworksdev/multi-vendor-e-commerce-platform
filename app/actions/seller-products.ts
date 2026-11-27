@@ -57,6 +57,7 @@ export async function createSellerProductAction(_state: AuthActionState, formDat
     slug: createProductSlug(parsed.data.name),
     description: parsed.data.description,
     price: parsed.data.price,
+    currency: 'NGN',
     inventory_count: parsed.data.inventoryCount,
   }).select('id').single()
 
