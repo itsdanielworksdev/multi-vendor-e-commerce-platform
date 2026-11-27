@@ -337,8 +337,10 @@ main { overflow: hidden; }
 .catalog-state h3 { margin: 0; color: #293d33; font: 400 25px Georgia, serif; }
 .catalog-state p { font-size: 12px; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 38px; color: #68756c; font-size: 10px; }
-.pagination button { min-height: 37px; padding: 0 13px; border: 1px solid #cfcfc3; background: transparent; cursor: pointer; }
+.pagination button, .pagination a { display: inline-flex; align-items: center; justify-content: center; min-height: 37px; padding: 0 13px; border: 1px solid #cfcfc3; background: transparent; color: inherit; font: inherit; text-decoration: none; }
+.pagination button { cursor: pointer; }
 .pagination button:disabled { opacity: .45; cursor: not-allowed; }
+.pagination a:hover { color: #bd7653; border-color: #bd7653; }
 .product-page { min-height: 100vh; background: #f7f5ed; }
 .product-page__header { border-bottom: 1px solid #e5e1d7; }
 .product-page__header > a:last-child { display: inline-flex; align-items: center; gap: 6px; color: #566159; font-size: 11px; }

@@ -21,14 +21,33 @@ function formatPrice(price: number, currency: string) {
   }
 }
 
-export function SellerStorefront({ seller, products, unavailable }: { seller: StoreProfile; products: StoreProduct[]; unavailable: boolean }) {
+export function SellerStoreError() {
+  return <main className="seller-public-page">
+    <header className="account-header seller-public-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><Link className="text-link" href="/">Discover all makers</Link></header>
+    <section className="seller-public-intro" role="alert" aria-labelledby="seller-error-title">
+      <p className="eyebrow"><span className="eyebrow-dot" /> TEMPORARILY UNAVAILABLE</p>
+      <h1 id="seller-error-title">We couldn&apos;t load this store.</h1>
+      <p className="seller-public-story">Please try again in a little while.</p>
+      <Link className="text-link" href="/">Return to the marketplace</Link>
+    </section>
+  </main>
+}
+
+export function SellerStorefront({ seller, products, productCount, currentPage, pageCount, unavailable }: {
+  seller: StoreProfile
+  products: StoreProduct[]
+  productCount: number
+  currentPage: number
+  pageCount: number
+  unavailable: boolean
+}) {
   return <main className="seller-public-page">
     <header className="account-header seller-public-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><Link className="text-link" href="/">Discover all makers</Link></header>
     <section className="seller-public-intro" aria-labelledby="seller-public-title">
       <p className="eyebrow"><span className="eyebrow-dot" /> INDEPENDENT MAKER</p>
       <h1 id="seller-public-title">{seller.store_name}</h1>
       <p className="seller-public-story">{seller.biography || 'Thoughtful things, made with care.'}</p>
-      <span className="seller-public-count">{products.length} {products.length === 1 ? 'find' : 'finds'} in the collection</span>
+      <span className="seller-public-count">{unavailable ? 'Collection temporarily unavailable' : `${productCount} ${productCount === 1 ? 'find' : 'finds'} in the collection`}</span>
     </section>
     <section className="seller-public-catalog" aria-label={`${seller.store_name} products`}>
       {unavailable ? <div className="catalog-state" role="alert"><h2>This collection is having a moment.</h2><p>Please refresh in a little while.</p></div> : products.length ? <div className="seller-public-grid">
@@ -37,6 +56,11 @@ export function SellerStorefront({ seller, products, unavailable }: { seller: St
           <div className="seller-public-product__details"><div><Link href={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</Link><p>{product.description || 'A thoughtful find from an independent maker.'}</p></div><strong>{formatPrice(product.price, product.currency)}</strong></div>
         </article>)}
       </div> : <div className="catalog-state"><h2>The next good thing is on its way.</h2><p>This maker is preparing their first collection.</p></div>}
+      {!unavailable && pageCount > 1 && <nav className="pagination" aria-label="Store product pages">
+        {currentPage > 1 ? <Link href={`/stores/${seller.id}?page=${currentPage - 1}`}>Previous</Link> : <button type="button" disabled>Previous</button>}
+        <span>Page {currentPage} of {pageCount}</span>
+        {currentPage < pageCount ? <Link href={`/stores/${seller.id}?page=${currentPage + 1}`}>Next</Link> : <button type="button" disabled>Next</button>}
+      </nav>}
     </section>
     <footer className="seller-public-footer"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><span>Thoughtful finds, made to stay.</span></footer>
   </main>

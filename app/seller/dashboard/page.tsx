@@ -18,7 +18,7 @@ export default async function SellerDashboardPage() {
   if (profile?.role !== 'seller' || seller?.status !== 'approved') redirect('/account')
 
   const [productsResult, activeCountResult, lowStockResult, orderItemsResult] = await Promise.all([
-    supabase.from('products').select('id, name, slug, price, currency, inventory_count, status, created_at').eq('seller_id', user.id).order('created_at', { ascending: false }).limit(6),
+    supabase.from('products').select('id, name, slug, price, currency, inventory_count, status, created_at', { count: 'exact' }).eq('seller_id', user.id).order('created_at', { ascending: false }).limit(6),
     supabase.from('products').select('id', { count: 'exact', head: true }).eq('seller_id', user.id).eq('status', 'active'),
     supabase.from('products').select('id', { count: 'exact', head: true }).eq('seller_id', user.id).eq('status', 'active').lte('inventory_count', 5),
     supabase.from('order_items').select('id', { count: 'exact', head: true }).eq('seller_id', user.id),
