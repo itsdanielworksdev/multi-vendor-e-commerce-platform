@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.PLAYWRIGHT_E2E === '1' ? { distDir: '.next-e2e' } : {}),
   async headers() {
     return [
       {

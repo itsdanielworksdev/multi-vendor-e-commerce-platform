@@ -307,6 +307,8 @@ The first query must return `pg_cron` with a non-null `default_version`; after m
 
 ## Deployment notes
 
+See the detailed [production release runbook](./PRODUCTION_RELEASE_RUNBOOK.md) for deployment, migration/backup, first-admin, rollback, environment, payment activation, and incident checklists.
+
 The application is built with Next.js and is suitable for deployment to Vercel with Supabase as its database and authentication provider. A production deployment requires:
 
 - Applying the database migrations to the intended Supabase project.
@@ -324,8 +326,8 @@ This checklist records prerequisites; it is not a production-readiness certifica
 **Vercel project and build**
 - Confirm the Vercel project is connected to the intended repository, team, root directory, and approved production branch. No `vercel.json` is present; the project uses Next.js defaults plus `next.config.mjs` response headers.
 - Use a supported Node.js version (20.9 or later) and the repository's pinned pnpm version. Confirm the Vercel build uses `pnpm build` and the deployment output is successful before promoting it.
-- `pnpm audit --prod` currently reports no known production dependency vulnerabilities. A full `pnpm audit` reports 29 advisories (2 high, 23 moderate, 4 low), all in the development-only `shadcn` CLI dependency graph; keep that toolchain updated and review those advisories before changing build dependencies.
-- The app currently sends `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, HSTS, and a restrictive `Permissions-Policy`. A Content-Security-Policy is not configured; assess it in report-only mode after enumerating actual Supabase and Vercel Analytics origins.
+- The release-blocker review updated the development-only `shadcn` CLI from 4.19.0 to 4.23.1 within the existing 4.x major. The post-update full `pnpm audit` and `pnpm audit --prod` both report no known advisories. The pre-update 29 findings were all in the shadcn CLI dependency graph; see the release runbook for test boundaries and current release gates.
+- The app sends `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, HSTS, and a restrictive `Permissions-Policy` from `next.config.mjs`. Authentication callback destinations are restricted to same-origin absolute paths, and the privileged Supabase client is marked `server-only`. No CSP is configured: defer it until a report-only policy can be tested against Next.js hydration, Supabase, images, and Vercel Analytics without breaking the deployed app. Do not use a meta CSP or enable an untested enforcing policy.
 
 **Vercel environment variables**
 - Required for the storefront and Supabase Auth: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is supported).

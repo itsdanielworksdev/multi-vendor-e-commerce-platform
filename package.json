@@ -5,7 +5,8 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
-    "test": "vitest run --exclude 'tests/local-supabase/**'",
+    "test": "vitest run --exclude 'tests/local-supabase/**' --exclude 'tests/browser/**'",
+    "test:e2e": "playwright test",
     "supabase:local:reset": "supabase db reset",
     "supabase:local:env": "node scripts/setup-local-supabase.mjs",
     "supabase:local:seed": "node scripts/run-local-supabase.mjs seed",
@@ -32,12 +33,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "postcss": "^8.5",
-    "shadcn": "^4.11.0",
+    "shadcn": "^4.23.1",
     "supabase": "^3.4.0",
     "tailwindcss": "^4.3.3",
     "typescript": "5.7.3",
