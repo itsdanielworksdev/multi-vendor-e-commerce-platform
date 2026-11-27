@@ -5,7 +5,12 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
-    "test": "vitest run",
+    "test": "vitest run --exclude 'tests/local-supabase/**'",
+    "supabase:local:reset": "supabase db reset",
+    "supabase:local:env": "node scripts/setup-local-supabase.mjs",
+    "supabase:local:seed": "node scripts/run-local-supabase.mjs seed",
+    "dev:local:supabase": "node scripts/run-local-supabase.mjs dev",
+    "test:local:supabase": "node scripts/run-local-supabase.mjs test",
     "build": "next build",
     "start": "next start"
   },
