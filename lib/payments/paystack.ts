@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const PAYSTACK_API = 'https://api.paystack.co'
 const SIGNATURE_TOLERANCE_SECONDS = 300
+const PAYMENTS_RELEASED = false
 
 export type PaystackTransaction = {
   id: string | number
@@ -28,7 +29,8 @@ export function isPaystackCheckoutEnabled(env: Record<string, string | undefined
   const webhookSecret = isWebhookSecret(env.PAYSTACK_WEBHOOK_SECRET)
   const legacyWebhookAllowed = env.PAYSTACK_ALLOW_LEGACY_WEBHOOK_SIGNATURE === 'true'
 
-  return env.PAYSTACK_NGN_PRICING_APPROVED === 'true'
+  return PAYMENTS_RELEASED
+    && env.PAYSTACK_NGN_PRICING_APPROVED === 'true'
     && testSecret
     && (webhookSecret || legacyWebhookAllowed)
 }

@@ -31,7 +31,7 @@ function transaction(overrides: Partial<PaystackTransaction> = {}): PaystackTran
 }
 
 describe('Paystack safety gates and amounts', () => {
-  it('accepts only test secret keys and requires an explicit NGN approval gate', () => {
+  it('requires test credentials and NGN approval but remains hard-disabled before launch review', () => {
     expect(isTestSecret(testSecret)).toBe(true)
     expect(isTestSecret('sk_live_0123456789abcdefghijkl')).toBe(false)
     expect(isPaystackCheckoutEnabled({
@@ -43,7 +43,7 @@ describe('Paystack safety gates and amounts', () => {
       PAYSTACK_SECRET_KEY: testSecret,
       PAYSTACK_WEBHOOK_SECRET: webhookSecret,
       PAYSTACK_NGN_PRICING_APPROVED: 'true',
-    })).toBe(true)
+    })).toBe(false)
     expect(isPaystackCheckoutEnabled({
       PAYSTACK_SECRET_KEY: 'sk_live_0123456789abcdefghijkl',
       PAYSTACK_WEBHOOK_SECRET: webhookSecret,
