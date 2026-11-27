@@ -91,6 +91,21 @@ describe('Paystack transaction boundaries', () => {
     expect(JSON.parse(String(request?.body))).toMatchObject({ amount: '12345', currency: 'NGN', reference: 'mp_testreference' })
   })
 
+  it('rejects non-integer or unsafe kobo amounts before contacting Paystack', async () => {
+    vi.stubEnv('PAYSTACK_SECRET_KEY', testSecret)
+    const fetcher = vi.fn<typeof fetch>()
+
+    for (const amountKobo of ['0', '12.5', '0012', '-1', '9007199254740992']) {
+      await expect(initializePaystackTransaction({
+        email: 'customer@marketplace.test',
+        amountKobo,
+        reference: 'mp_testreference',
+        orderId: 'order-test-id',
+      }, fetcher)).rejects.toThrow('positive integer number of kobo')
+    }
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   it('rejects a provider URL outside the trusted Paystack checkout host', async () => {
     vi.stubEnv('PAYSTACK_SECRET_KEY', testSecret)
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({

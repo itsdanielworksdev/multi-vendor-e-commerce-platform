@@ -19,7 +19,7 @@ export default async function CartPage() {
     return product ? [{ ...item, product }] : []
   })
   const totalsByCurrency = items.reduce<Record<string, bigint>>((totals, item) => {
-    totals[item.product.currency] = (totals[item.product.currency] ?? 0n)
+    totals[item.product.currency] = (totals[item.product.currency] ?? BigInt(0))
       + decimalToMinorUnits(item.product.price) * BigInt(item.quantity)
     return totals
   }, {})

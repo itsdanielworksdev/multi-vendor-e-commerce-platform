@@ -1,5 +1,5 @@
 const DECIMAL_AMOUNT = /^(?:0|[1-9]\d*)(?:\.(\d{1,2}))?$/
-const MINOR_UNIT = 100n
+const MINOR_UNIT = BigInt(100)
 
 export function decimalToMinorUnits(amount: string | number): bigint {
   const normalized = String(amount).trim()
@@ -11,7 +11,7 @@ export function decimalToMinorUnits(amount: string | number): bigint {
 }
 
 export function minorUnitsToDecimal(amount: bigint): string {
-  if (amount < 0n) throw new Error('Amount cannot be negative.')
+  if (amount < BigInt(0)) throw new Error('Amount cannot be negative.')
   const whole = amount / MINOR_UNIT
   const fraction = String(amount % MINOR_UNIT).padStart(2, '0')
   return `${whole}.${fraction}`
@@ -19,7 +19,7 @@ export function minorUnitsToDecimal(amount: bigint): string {
 
 export function formatMoney(amount: string | number | bigint, currency: string): string {
   const minor = typeof amount === 'bigint' ? amount : decimalToMinorUnits(amount)
-  if (minor < 0n) throw new Error('Amount cannot be negative.')
+  if (minor < BigInt(0)) throw new Error('Amount cannot be negative.')
   const whole = minor / MINOR_UNIT
   const fraction = String(minor % MINOR_UNIT).padStart(2, '0')
   const locale = undefined
@@ -50,5 +50,5 @@ export function calculateCartTotals(items: Array<{ currency: string; price: stri
       throw new Error('Cart quantities must be positive whole numbers no greater than 100.')
     }
     return subtotal + decimalToMinorUnits(item.price) * BigInt(item.quantity)
-  }, 0n)
+  }, BigInt(0))
 }

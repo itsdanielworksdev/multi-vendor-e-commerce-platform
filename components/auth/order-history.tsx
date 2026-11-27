@@ -16,7 +16,7 @@ type PaymentAttempt = { order_id: string; status: string; created_at: string }
 export function OrderHistory({ orders, items, payments }: { orders: Order[]; items: OrderItem[]; payments: PaymentAttempt[] }) {
   if (!orders.length) return <section className="account-panel order-history-empty">
     <p className="eyebrow">ORDER HISTORY</p><h2>No orders yet.</h2>
-    <p className="account-muted">Your order history will appear here after checkout is enabled. The catalog is priced in USD, and payments remain paused until an NGN pricing policy is approved.</p>
+    <p className="account-muted">Your order history will appear here after your first completed order. New listings are priced in NGN; older USD listings and orders retain their original currency. Checkout remains paused pending local validation and explicit test-mode approval.</p>
   </section>
 
   const itemsByOrder = new Map<string, OrderItem[]>()

@@ -11,7 +11,7 @@ function sameOrigin(request: Request) {
 function pausedResponse() {
   return NextResponse.json({
     code: 'CHECKOUT_PAUSED',
-    message: 'Checkout remains paused until the USD catalog has an approved NGN pricing policy.',
+    message: 'Checkout is paused pending local database validation and explicit test-mode approval. No charge has been initiated.'
   }, { status: 503 })
 }
 

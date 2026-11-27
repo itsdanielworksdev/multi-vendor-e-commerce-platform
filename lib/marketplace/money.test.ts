@@ -9,10 +9,10 @@ import {
 
 describe('marketplace money arithmetic', () => {
   it('converts decimal prices to integer kobo without floating-point rounding', () => {
-    expect(decimalToMinorUnits('0.10')).toBe(10n)
-    expect(decimalToMinorUnits('12.3')).toBe(1230n)
-    expect(decimalToMinorUnits('9999999999.99')).toBe(999999999999n)
-    expect(minorUnitsToDecimal(1230n)).toBe('12.30')
+    expect(decimalToMinorUnits('0.10')).toBe(BigInt(10))
+    expect(decimalToMinorUnits('12.3')).toBe(BigInt(1230))
+    expect(decimalToMinorUnits('9999999999.99')).toBe(BigInt('999999999999'))
+    expect(minorUnitsToDecimal(BigInt(1230))).toBe('12.30')
   })
 
   it.each(['1.001', '1e3', '-1', '01.00', ''])('rejects unsupported decimal representation %s', (amount) => {
@@ -20,7 +20,7 @@ describe('marketplace money arithmetic', () => {
   })
 
   it('formats exact minor units and compares decimal prices exactly', () => {
-    expect(formatMoney(123456n, 'NGN')).toContain('1,234.56')
+    expect(formatMoney(BigInt(123456), 'NGN')).toContain('1,234.56')
     expect(compareDecimalAmounts('0.10', '0.09')).toBeGreaterThan(0)
     expect(compareDecimalAmounts('25.00', '25')).toBe(0)
   })
@@ -29,7 +29,7 @@ describe('marketplace money arithmetic', () => {
     expect(calculateCartTotals([
       { currency: 'NGN', price: '0.10', quantity: 3 },
       { currency: 'NGN', price: '1.25', quantity: 2 },
-    ])).toBe(280n)
+    ])).toBe(BigInt(280))
     expect(() => calculateCartTotals([
       { currency: 'NGN', price: '10.00', quantity: 1 },
       { currency: 'USD', price: '10.00', quantity: 1 },

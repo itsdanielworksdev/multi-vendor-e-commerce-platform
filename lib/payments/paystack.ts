@@ -74,6 +74,10 @@ export async function initializePaystackTransaction(input: {
   reference: string
   orderId: string
 }, fetcher: typeof fetch = fetch) {
+  if (!/^[1-9]\d{0,15}$/.test(input.amountKobo)
+    || BigInt(input.amountKobo) > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('Paystack amount must be a positive integer number of kobo within the supported range.')
+  }
   const secret = requireTestSecret()
   const response = await fetcher(`${PAYSTACK_API}/transaction/initialize`, {
     method: 'POST',

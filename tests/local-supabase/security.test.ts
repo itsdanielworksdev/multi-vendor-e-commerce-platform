@@ -274,6 +274,80 @@ describe('local Supabase authenticated authorization', () => {
   })
 })
 
+describe('local currency defaults and historical snapshots', () => {
+  it('defaults new seller listings to NGN and rejects USD creation or implicit relabelling', async () => {
+    const slug = `local-ngn-default-${crypto.randomUUID()}`
+    let createdProductId: string | undefined
+
+    try {
+      const created = await clients.seller.from('products').insert({
+        seller_id: userIds.seller,
+        category_id: categoryId,
+        name: 'Local NGN Default Test',
+        slug,
+        description: 'Local-only currency default test.',
+        price: '10.25',
+        inventory_count: 1,
+      }).select('id,currency').single()
+      if (created.error) throw created.error
+      createdProductId = created.data.id
+      expect(created.data.currency).toBe('NGN')
+
+      const usdListing = await clients.seller.from('products').insert({
+        seller_id: userIds.seller,
+        category_id: categoryId,
+        name: 'Local USD Rejection Test',
+        slug: `${slug}-usd`,
+        price: '10.25',
+        currency: 'USD',
+        inventory_count: 1,
+      })
+      const relabelExisting = await clients.seller.from('products').update({ currency: 'NGN' })
+        .eq('id', productIds.inventory)
+      const existing = await fixtureClient.from('products').select('currency')
+        .eq('id', productIds.inventory).single()
+
+      expect(usdListing.error).not.toBeNull()
+      expect(relabelExisting.error).not.toBeNull()
+      expect(existing.data?.currency).toBe('USD')
+    } finally {
+      if (createdProductId) {
+        const { error } = await fixtureClient.from('products').delete().eq('id', createdProductId)
+        if (error) throw error
+      }
+    }
+  })
+
+  it('preserves legacy USD order snapshots and blocks edits to historical money and quantities', async () => {
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 2 })
+    if (added.error) throw added.error
+    const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    if (reserved.error) throw reserved.error
+
+    const [order, item] = await Promise.all([
+      fixtureClient.from('orders').select('currency,subtotal,shipping_total,total').eq('id', reserved.data).single(),
+      fixtureClient.from('order_items').select('order_id,currency,quantity,unit_price').eq('order_id', reserved.data).single(),
+    ])
+    if (order.error) throw order.error
+    if (item.error) throw item.error
+
+    expect(order.data).toMatchObject({ currency: 'USD', subtotal: '25.00', shipping_total: '0.00', total: '25.00' })
+    expect(item.data).toMatchObject({ currency: 'USD', quantity: 2, unit_price: '12.50' })
+
+    const changedOrder = await fixtureClient.from('orders').update({ currency: 'NGN', total: '99.99' })
+      .eq('id', reserved.data)
+    const changedQuantity = await fixtureClient.from('order_items').update({ quantity: 3 })
+      .eq('order_id', reserved.data)
+    const changedUnitPrice = await fixtureClient.from('order_items').update({ unit_price: '99.99' })
+      .eq('order_id', reserved.data)
+
+    expect(changedOrder.error).not.toBeNull()
+    expect(changedQuantity.error).not.toBeNull()
+    expect(changedUnitPrice.error).not.toBeNull()
+  })
+})
+
 describe('local inventory reservation behavior', () => {
   it('scopes order records to the Customer and Admin and line items to their Seller and Admin', async () => {
     const addressId = await addTestAddress(clients.customer, userIds.customer)

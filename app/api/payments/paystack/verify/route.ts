@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 })
   }
   if (!isPaystackCheckoutEnabled()) {
-    return NextResponse.json({ code: 'CHECKOUT_PAUSED', message: 'Checkout remains paused until the USD catalog has an approved NGN pricing policy.' }, { status: 503 })
+    return NextResponse.json({ code: 'CHECKOUT_PAUSED', message: 'Checkout is paused pending local database validation and explicit test-mode approval. No charge has been initiated.' }, { status: 503 })
   }
 
   const supabase = await createClient()
