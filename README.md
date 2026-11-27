@@ -144,7 +144,49 @@ Use the isolated local Supabase workflow in [local database validation](#validat
 
 ### Local test accounts
 
-The local-only seed command provisions Customer, Seller, peer Seller, pending Seller applicant, and Admin fixtures. It prints the shared test password for the local stack. These accounts and credentials are for disposable local testing only; never create or promote an administrator in either hosted project as part of local validation.
+The local-only seed command provisions a Customer, a second Customer with a pending seller application, two approved Sellers with store profiles, and an Admin. It also seeds three categories, six products (including draft, active, legacy USD, varied NGN prices, and varied stock), two Customer delivery addresses, a cart, and one cancelled sample order with an immutable order-item snapshot. The cancelled order is history-only; it does not represent a successful payment or fulfill inventory. The script prints every local account email, role, and shared password. All records and credentials are disposable local fixtures; never create or promote an administrator in either hosted project as part of local validation.
+
+### Authenticated workflow test plan
+
+Run the workflow manually against the app using only the local stack and the credentials printed by the seed script. Begin with the seeded Customer, Seller, and Admin accounts; use a separate disposable address for the registration flow if desired. Verify observed behavior rather than treating this checklist as evidence that it already passed.
+
+**Customer**
+- Register a new local-only user, then sign out and sign in again; confirm a new customer profile is created without elevated role access.
+- Browse the active catalog; search by product name and filter by category, price, and availability. Confirm draft products are not visible.
+- Open a product detail page and confirm its seller, price, currency, and available stock are consistent with the catalog.
+- Add and remove products in the cart, update quantities, and confirm stock limits. Do not continue into a payment or checkout flow: checkout remains disabled.
+- View both seeded addresses, add/edit/remove an address, and verify the default address behavior.
+- View account order history and confirm the seeded cancelled order and item snapshot appear; verify another customer cannot view it.
+
+**Seller**
+- Sign in as each approved Seller and view the seller dashboard; verify each can see only their own products and seller order items.
+- Create a local NGN product, edit its details, archive it, and restore it; verify product ownership and that customers cannot see drafts/archived listings.
+- Change inventory and confirm the saved count and availability update. Do not change currency on an existing listing.
+- View/manage only orders and order items associated with that seller when local test orders exist. Do not simulate paid fulfillment or payout actions.
+
+**Admin**
+- Sign in and view the admin dashboard; confirm both customer and seller records are visible.
+- Create/edit/deactivate a category, then restore the fixture category after testing.
+- Review the pending seller application and verify approval changes its profile role/status; use the pending test account for this, not a hosted record.
+- Review product drafts and active products, make a moderation change, and restore fixture values afterward.
+- Review relevant platform records such as recent orders and seller profiles. Do not invent commission/payout values or treat the cancelled sample order as paid.
+
+### Local demo reset and seed commands
+
+From the repository root, with Docker running, use these exact commands:
+
+```bash
+pnpm install
+pnpm exec supabase start
+pnpm supabase:local:reset
+pnpm supabase:local:env
+pnpm supabase:local:seed
+pnpm dev:local:supabase
+```
+
+Open `http://localhost:3000` for the app. In a second terminal, run `pnpm test:local:supabase` for the local database/RLS and inventory/payment-boundary suite. `pnpm supabase:local:reset` destroys and recreates only the local database; run the seed again afterward. `pnpm supabase:local:seed` is safe to rerun against the migrated local stack and upserts deterministic fixtures. Stop local containers with `pnpm exec supabase stop` when finished. The local environment wrapper refuses non-loopback Supabase URLs, clears Paystack credentials, and keeps checkout/payment approval disabled.
+
+The customer/seller/admin authentication and RLS workflows, including product CRUD/archive, address ownership, role changes, and order visibility, can only be verified after the Docker-backed local Supabase migrations and database suite have run. Browser workflow completion also requires manually testing the checklist against that local app. The current sandbox has not run those Docker-dependent checks; no authenticated end-to-end workflow is claimed as passed.
 
 ### Start the development server
 

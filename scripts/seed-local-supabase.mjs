@@ -39,14 +39,18 @@ async function ensureAccount(account) {
   }
 
   if (!user) throw new Error(`Could not provision local account ${account.email}`)
-  const profile = await supabase.from('profiles').update({ role: account.role, display_name: account.displayName }).eq('id', user.id)
+  const profile = await supabase.from('profiles').upsert({
+    id: user.id,
+    role: account.role,
+    display_name: account.displayName,
+  }, { onConflict: 'id' })
   if (profile.error) throw profile.error
 
   if (account.storeName) {
     const seller = await supabase.from('seller_profiles').upsert({
       id: user.id,
       store_name: account.storeName,
-      biography: 'Local-only fixture for marketplace permission tests.',
+      biography: 'Disposable local-only marketplace fixture.',
       status: account.sellerStatus ?? 'approved',
     }, { onConflict: 'id' })
     if (seller.error) throw seller.error
@@ -58,20 +62,28 @@ async function ensureAccount(account) {
 const users = {}
 for (const account of accounts) users[account.email] = await ensureAccount(account)
 
-const category = await supabase.from('categories').upsert({
-  id: '10000000-0000-4000-8000-000000000001',
-  name: 'Local Test Goods',
-  slug: 'local-test-goods',
-  description: 'Seeded only into the local Supabase stack.',
-  is_active: true,
-  position: 0,
-}, { onConflict: 'slug' }).select('id').single()
-if (category.error) throw category.error
+const categoryFixtures = [
+  { id: '10000000-0000-4000-8000-000000000001', name: 'Local Test Goods', slug: 'local-test-goods', description: 'Seeded only into the local Supabase stack.', position: 0 },
+  { id: '10000000-0000-4000-8000-000000000002', name: 'Local Home & Living', slug: 'local-home-living', description: 'Disposable category fixture for catalog and admin testing.', position: 1 },
+  { id: '10000000-0000-4000-8000-000000000003', name: 'Local Accessories', slug: 'local-accessories', description: 'Disposable category fixture for catalog and search testing.', position: 2 },
+]
+const categories = {}
+for (const fixture of categoryFixtures) {
+  const result = await supabase.from('categories').upsert({
+    ...fixture,
+    is_active: true,
+  }, { onConflict: 'slug' }).select('id').single()
+  if (result.error) throw result.error
+  categories[fixture.slug] = result.data.id
+}
 
+const customerId = users['customer@marketplace.local.test'].id
+const sellerId = users['seller@marketplace.local.test'].id
+const peerSellerId = users['seller-peer@marketplace.local.test'].id
 const products = [
   {
-    seller_id: users['seller@marketplace.local.test'].id,
-    category_id: category.data.id,
+    seller_id: sellerId,
+    category_id: categories['local-test-goods'],
     name: 'Local Inventory Test Item',
     slug: 'local-inventory-test-item',
     description: 'Five units for authenticated inventory and reservation tests.',
@@ -81,8 +93,8 @@ const products = [
     status: 'active',
   },
   {
-    seller_id: users['seller-peer@marketplace.local.test'].id,
-    category_id: category.data.id,
+    seller_id: peerSellerId,
+    category_id: categories['local-test-goods'],
     name: 'Local Draft Permission Fixture',
     slug: 'local-draft-permission-fixture',
     description: 'A draft listing used to test seller isolation.',
@@ -91,13 +103,126 @@ const products = [
     inventory_count: 3,
     status: 'draft',
   },
+  {
+    seller_id: sellerId,
+    category_id: categories['local-home-living'],
+    name: 'Local Ceramic Table Lamp',
+    slug: 'local-ceramic-table-lamp',
+    description: 'A sample NGN listing for category, price, and stock filtering.',
+    price: 28500,
+    currency: 'NGN',
+    inventory_count: 8,
+    status: 'active',
+  },
+  {
+    seller_id: sellerId,
+    category_id: categories['local-accessories'],
+    name: 'Local Woven Tote',
+    slug: 'local-woven-tote',
+    description: 'A low-stock sample listing in a second customer-facing category.',
+    price: 9500,
+    currency: 'NGN',
+    inventory_count: 2,
+    status: 'active',
+  },
+  {
+    seller_id: peerSellerId,
+    category_id: categories['local-accessories'],
+    name: 'Local Canvas Backpack',
+    slug: 'local-canvas-backpack',
+    description: 'An approved peer seller listing for multi-vendor browsing.',
+    price: 42000,
+    currency: 'NGN',
+    inventory_count: 12,
+    status: 'active',
+  },
+  {
+    seller_id: peerSellerId,
+    category_id: categories['local-test-goods'],
+    name: 'Local Peer Order Sample',
+    slug: 'local-peer-order-sample',
+    description: 'An active legacy USD fixture used only in the cancelled sample order.',
+    price: 42,
+    currency: 'USD',
+    inventory_count: 4,
+    status: 'active',
+  },
 ]
-
 for (const product of products) {
   const result = await supabase.from('products').upsert(product, { onConflict: 'slug' })
   if (result.error) throw result.error
 }
 
-console.log('Seeded local-only Customer, second Customer, Seller, peer Seller, Admin, and product fixtures.')
-console.log(`Local-only test password for all accounts: ${password}`)
-console.log('Never reuse these credentials outside the local test stack.')
+const addresses = [
+  {
+    id: '20000000-0000-4000-8000-000000000001', user_id: customerId,
+    recipient_name: 'Local Test Customer', phone: '+1 555 0100', address_line1: '10 Local Test Street',
+    city: 'Testville', region: 'CA', postal_code: '90000', country: 'US', is_default: true,
+  },
+  {
+    id: '20000000-0000-4000-8000-000000000002', user_id: customerId,
+    recipient_name: 'Local Test Customer', phone: '+1 555 0100', address_line1: '22 Sample Avenue',
+    address_line2: 'Unit 4', city: 'Testville', region: 'CA', postal_code: '90001', country: 'US', is_default: false,
+  },
+]
+for (const address of addresses) {
+  const result = await supabase.from('customer_addresses').upsert(address, { onConflict: 'id' })
+  if (result.error) throw result.error
+}
+
+const [inventoryProduct, peerOrderProduct] = await Promise.all([
+  supabase.from('products').select('id').eq('slug', 'local-inventory-test-item').single(),
+  supabase.from('products').select('id').eq('slug', 'local-peer-order-sample').single(),
+])
+if (inventoryProduct.error) throw inventoryProduct.error
+if (peerOrderProduct.error) throw peerOrderProduct.error
+
+const cart = await supabase.from('carts').upsert({ user_id: customerId }, { onConflict: 'user_id' }).select('id').single()
+if (cart.error) throw cart.error
+const cartItem = await supabase.from('cart_items').upsert({
+  cart_id: cart.data.id,
+  product_id: inventoryProduct.data.id,
+  quantity: 1,
+}, { onConflict: 'cart_id,product_id' })
+if (cartItem.error) throw cartItem.error
+
+const order = await supabase.from('orders').upsert({
+  id: '30000000-0000-4000-8000-000000000001',
+  buyer_id: customerId,
+  status: 'cancelled',
+  currency: 'USD',
+  subtotal: 54.5,
+  shipping_total: 0,
+  total: 54.5,
+  shipping_name: 'Local Test Customer',
+  shipping_address: {
+    phone: '+1 555 0100', address_line1: '10 Local Test Street', address_line2: null,
+    city: 'Testville', region: 'CA', postal_code: '90000', country: 'US',
+  },
+}, { onConflict: 'id' })
+if (order.error) throw order.error
+
+const orderItems = [
+  {
+    id: '40000000-0000-4000-8000-000000000001', order_id: '30000000-0000-4000-8000-000000000001',
+    product_id: inventoryProduct.data.id, seller_id: sellerId,
+    product_name: 'Local Inventory Test Item', quantity: 1, unit_price: 12.5, currency: 'USD',
+  },
+  {
+    id: '40000000-0000-4000-8000-000000000002', order_id: '30000000-0000-4000-8000-000000000001',
+    product_id: peerOrderProduct.data.id, seller_id: peerSellerId,
+    product_name: 'Local Peer Order Sample', quantity: 1, unit_price: 42, currency: 'USD',
+  },
+]
+for (const item of orderItems) {
+  const result = await supabase.from('order_items').upsert(item, { onConflict: 'id' })
+  if (result.error) throw result.error
+}
+
+console.log('Disposable local Supabase fixtures seeded. Seller stores: 2 approved; seller applicant: 1 pending. Categories: 3; products: 6; addresses: 2; sample history: 1 cancelled multi-seller order with 2 items.')
+console.log('\nLocal-only account credentials (shared password):')
+for (const account of accounts) {
+  const roleLabel = account.sellerStatus === 'pending' ? 'customer / pending seller application' : account.role
+  console.log(`  ${roleLabel.padEnd(38)} ${account.email}  ${password}`)
+}
+console.log('\nThese credentials and records are disposable and must never be used outside the local test stack.')
