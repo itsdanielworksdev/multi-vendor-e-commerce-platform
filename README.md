@@ -4,7 +4,7 @@
 
 MarketPlace is a full-stack multi-vendor marketplace in active development. Customers can discover products, manage a persistent shopping bag, save delivery addresses, and review order history. Approved sellers can manage listings and inventory, while administrators can review seller applications and manage the marketplace catalog.
 
-> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order-history screens are implemented. Authenticated workflows and live-data behavior have not yet been verified end to end. Seller hard-delete is not implemented. Order placement and payment processing remain disabled until Paystack is integrated.
+> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order-history screens are implemented. Authenticated workflows and live-data behavior have not yet been verified end to end. Seller hard-delete is not implemented. Test-mode Paystack server code is present, but checkout remains disabled until USD catalog pricing has an approved NGN policy.
 
 ## Contents
 
@@ -35,7 +35,7 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 - Customer profile editing.
 - Persistent, account-scoped shopping bags with stock-aware quantity validation.
 - Saved delivery addresses, an address-selection step, and an order-history page.
-- Checkout currently stops before payment; it does not place an order while Paystack setup is pending.
+- Checkout currently stops before payment; it does not place an order while the catalog is USD and an NGN pricing policy has not been approved.
 
 ### Sellers
 
@@ -56,7 +56,7 @@ The console can create and hide categories, moderate product visibility and inve
 
 ### Payments
 
-Paystack and other payment providers are not integrated. The checkout payment step is intentionally disabled, and no order is placed.
+Paystack test-mode initialization, server verification, signed webhook handling, payment-attempt persistence, and buyer-scoped payment history are implemented behind an explicit server-side gate. The gate requires a test secret and a separately approved NGN pricing policy; it defaults off. The catalog remains USD, no exchange rate is assumed, the checkout UI stays disabled, and no order or charge is created until that pricing decision is made.
 
 ## Technology
 
@@ -71,7 +71,7 @@ Paystack and other payment providers are not integrated. The checkout payment st
 | Analytics | Vercel Analytics |
 | Package manager | pnpm 12.3.4 (declared in `package.json`) |
 
-The repository does not currently include Paystack, Supabase Storage upload code, React Hook Form, or Playwright. Vitest provides unit coverage for seller product validation and slug generation.
+The repository does not include Supabase Storage upload code, React Hook Form, or Playwright. Vitest covers catalog validation, slug generation, and Paystack gateway safety helpers.
 
 ## Architecture
 
@@ -98,12 +98,13 @@ The SQL migrations in `supabase/migrations/` are the source of truth for the cur
 - Profiles and seller profiles.
 - Categories and products.
 - Orders and order items (the customer order-history and admin order-visibility pages are available; new order creation and fulfillment actions are paused).
+- Paystack payment attempts and webhook receipts (migration `202611270007_paystack_payment_attempts.sql`; buyers can read only their own attempt status, while server-only routines record outcomes and settle inventory atomically).
 - Customer shopping bags and bag items.
 - Customer delivery addresses.
 
-Payments, refunds, reviews, notifications, seller-order records, product-image records, and inventory-movement records are not part of the current migrations.
+Refund processing, reviews, notifications, seller-order records, product-image records, and inventory-movement records are not part of the current migrations.
 
-The repository does not include a catalog seed script or a Supabase CLI project configuration. Bootstrap the first administrator through a trusted database workflow; that administrator can then add categories, and approved sellers can create and publish products through the application.
+The repository does not include a catalog seed script. Local Supabase development is configured in `supabase/config.toml`. Bootstrap the first administrator through a trusted database workflow; that administrator can then add categories, and approved sellers can create and publish products through the application.
 
 ## Security
 
@@ -115,7 +116,8 @@ The repository does not include a catalog seed script or a Supabase CLI project 
 - Product removal is a confirmed archive operation, not a hard delete, so existing order-item snapshots and product references are preserved.
 - Inventory and price inputs are validated on the server; no client-submitted total is used to place an order.
 - Authentication rate limits use Upstash; the rate-limit check fails closed when its required configuration is unavailable.
-- Do not expose privileged database credentials in browser code or commit secrets. The application uses Supabase's public publishable key (with support for the legacy anon-key variable); it does not require a service-role key in the client.
+- Do not expose privileged database credentials in browser code or commit secrets. The application uses Supabase's public publishable key for browser requests; payment mutations use a server-only privileged client and database routine. Buyers can read only their own payment attempts, and browser roles cannot write payment outcomes.
+- Paystack keys are accepted only in test mode. Webhooks are verified against the raw request bytes with a timestamp freshness check and constant-time HMAC comparison; the legacy signature mode is opt-in and test-only.
 
 ## Getting started
 
@@ -154,6 +156,8 @@ pnpm install
    - `supabase/migrations/202611270004_marketplace_cart_addresses.sql`
    - `supabase/migrations/202611270005_seller_archive_rls.sql`
    - `supabase/migrations/202611270006_inventory_reservations.sql`
+
+   Migration `202611270007_paystack_payment_attempts.sql` is code-only for this work and has not been applied to either connected Supabase project. Apply it only after a separate NGN pricing decision and explicit database approval.
 4. Configure Supabase Auth for email and password sign-in. Add the local callback `http://localhost:3000/auth/callback` to the allowed redirect URLs, and add the appropriate callback URL for each deployed environment.
 5. Create a local `.env.local` file in the repository root and set the variables listed below.
 
@@ -188,14 +192,22 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
 KV_REST_API_URL=https://your-upstash-database.upstash.io
 KV_REST_API_TOKEN=your-upstash-rest-token
+# Keep blank while checkout is paused; use only isolated Paystack test credentials.
+PAYSTACK_SECRET_KEY=
+PAYSTACK_WEBHOOK_SECRET=
+PAYSTACK_NGN_PRICING_APPROVED=false
+PAYSTACK_ALLOW_LEGACY_WEBHOOK_SIGNATURE=false
 ```
 
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are required for Supabase access. Existing projects using the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` are also supported.
 - `KV_REST_API_URL` and `KV_REST_API_TOKEN` are required for authentication rate limiting. Sign-in, registration, and password recovery return a temporary-unavailable response if the rate limiter cannot be reached or configured.
 - `NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL` is optional. Set it to `http://localhost:3000/auth/callback` only when you need to override the local email callback URL. Do not leave a localhost override configured in production.
 - `VERCEL_URL` is provided by Vercel and is used to construct the deployed authentication callback URL when no override is set.
+- `PAYSTACK_SECRET_KEY` must be a server-only `sk_test_…` key. `PAYSTACK_WEBHOOK_SECRET` is the server-only `whsec_…` webhook signing secret. Neither value may use a `NEXT_PUBLIC_` prefix.
+- `PAYSTACK_NGN_PRICING_APPROVED` defaults to `false` and must remain false until a separate pricing decision approves NGN catalog pricing or a documented conversion policy. The app rejects live Paystack keys regardless of this flag.
+- `PAYSTACK_ALLOW_LEGACY_WEBHOOK_SIGNATURE` defaults to `false`; enable only for a test account that still sends `x-paystack-signature` rather than the timestamped `Paystack-Signature` header.
 
-A Supabase service-role key is not required by the application runtime and must never be added to a `NEXT_PUBLIC_` variable.
+When payment processing is explicitly enabled after the pricing decision, the server uses `SUPABASE_SERVICE_ROLE_KEY` (or the server-only `SUPABASE_SECRET_KEY`) for protected payment writes. These credentials must never be added to a `NEXT_PUBLIC_` variable; the payment gate remains off without an approved NGN policy.
 
 ## Development checks
 
@@ -214,7 +226,7 @@ TypeScript can be checked with:
 pnpm exec tsc --noEmit
 ```
 
-`pnpm test` runs the Vitest unit suite. The database-backed reservation/security suite is deliberately separate and requires an isolated local Supabase stack; it never uses the project `.env.local` or production credentials.
+`pnpm test` runs the Vitest unit suite. The database-backed reservation/security suite is deliberately separate and requires Docker plus an isolated local Supabase stack; it never uses the project `.env.local` or production credentials. It has not been run in the current sandbox because Docker is unavailable.
 
 ### Validate database migrations and inventory reservations locally
 
@@ -261,7 +273,7 @@ The migration installs `pg_cron`, registers one active `expire-inventory-reserva
 pnpm exec supabase db query "select jobname, schedule, command, username, active from cron.job where jobname = 'expire-inventory-reservations';"
 ```
 
-The suite checks the 15-minute reservation lifetime, stock exhaustion and concurrent reservations, expiry and stock release, cancellation and repeated cancellation, duplicate payment finalization, and Customer/Seller/Admin authorization and RLS boundaries. It verifies protected expiry/payment RPCs reject authenticated users. The helper refuses to run unless its URL is loopback and uses only the local service-role key. `pnpm supabase:local:env` writes `.env.local.supabase` with restricted file permissions; never commit it or reuse its test credentials outside the local stack. When finished, stop local containers with `pnpm exec supabase stop`. The local database reset is destructive to local test data, so save anything in that local database you want to keep before step 4.
+The suite checks the 15-minute reservation lifetime, stock exhaustion and concurrent reservations, expiry and stock release, cancellation and repeated cancellation, duplicate payment finalization, payment-attempt buyer isolation, duplicate webhook delivery, failure release, amount mismatch and late-success reconciliation, and Customer/Seller/Admin authorization and RLS boundaries. It verifies protected expiry/payment RPCs reject authenticated users. The helper refuses to run unless its URL is loopback and uses only the local service-role key. `pnpm supabase:local:env` writes `.env.local.supabase` with restricted file permissions; never commit it or reuse its test credentials outside the local stack. When finished, stop local containers with `pnpm exec supabase stop`. The local database reset is destructive to local test data, so save anything in that local database you want to keep before step 4.
 
 For an environment-specific `pg_cron` preflight, run this read-only SQL in that environment before applying the migration:
 
@@ -299,15 +311,15 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 1 — Project foundation and storefront design**
 - [x] **Stage 2 — Supabase database, authentication, and authorization**
 - [x] **Stage 3 — Product browsing, search, and filtering**
-- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order-history pages are available; the connected live database currently has no orders, so real-record history has not been verified. Order placement remains paused until Paystack is integrated.
+- [ ] **Stage 4 — Cart, addresses, and checkout** — Persistent cart, saved addresses, and order-history pages are available; the connected live database currently has no orders, so real-record history has not been verified. Order placement remains paused until the USD-to-NGN pricing policy is approved and the local database suite passes.
 - [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are implemented; authenticated use has not been end-to-end tested.
 - [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Archiving is reversible and preserves order history; hard deletion is intentionally unavailable. Migration `202611270006_inventory_reservations.sql` and local Supabase tests implement time-limited reservations and guarded atomic stock updates; the database-backed suite has not yet been run.
-- [ ] **Stage 7 — Paystack payment integration** — Intentionally paused; no payment code or charge flow is enabled.
+- [ ] **Stage 7 — Paystack payment integration** — Test-mode server routes, signature verification, attempt storage, and settlement routines are in place but gated off. USD-to-NGN pricing remains unresolved; checkout does not place orders or charge customers.
 - [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are implemented; authenticated admin workflows are not yet verified. Fulfillment actions remain pending checkout.
-- [ ] **Stage 9 — Automated testing and security review** — `pnpm test` and `pnpm exec tsc --noEmit` pass at this revision. Local Supabase security/reservation tests are present but have not been run; authenticated workflows, live order history, reservation concurrency/expiry, and deployed database behavior therefore remain unverified. No isolated staging project or test accounts were created, and no existing Supabase project was modified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
+- [ ] **Stage 9 — Automated testing and security review** — `pnpm test` (19 tests), `pnpm exec tsc --noEmit`, and the disabled-checkout browser/API guard pass at this revision. Local Supabase payment/reservation tests are present but could not be run in the current sandbox because Docker is unavailable; authenticated workflows, live order history, reservation concurrency/expiry, and deployed database behavior therefore remain unverified. No isolated staging project or test accounts were created, and no existing Supabase project was modified. The connected database had zero profiles, sellers, categories, products, orders, and order items when checked on 2026-11-27.
 - [ ] **Stage 10 — Production deployment and portfolio documentation** — A Vercel Production deployment is Ready and follows `main`, but draft PR #3 is not merged and its changes are not live in production. Payment integration and production workflow validation remain pending.
 
-Remaining work includes running the local Supabase reservation/security suite, isolated staging and representative test accounts, authenticated customer/seller/admin browser tests, cross-seller isolation checks, order-history verification against seeded staging records, product-image uploads, order placement and fulfillment, Paystack processing, seller analytics, live-database security verification, and confirming the merged revision's production deployment. Do not use either existing Supabase project as staging without explicit approval.
+Remaining work includes approving an NGN pricing policy, running the local Supabase reservation/payment suite, isolated staging and representative test accounts, authenticated customer/seller/admin browser tests, cross-seller isolation checks, order-history verification against seeded staging records, product-image uploads, order placement and fulfillment, Paystack settlement acceptance checks under the approved NGN pricing policy, seller analytics, live-database security verification, and confirming the merged revision's production deployment. Do not use either existing Supabase project as staging without explicit approval.
 
 ## License
 

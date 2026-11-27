@@ -499,6 +499,13 @@ main { overflow: hidden; }
 .admin-order-row > div:last-child { display: flex; align-items: center; gap: 14px; }
 .order-history-list { display: grid; gap: 14px; }
 .order-history-card__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #e8e5dc; }
+.order-history-card__statuses { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.order-payment-status { color: #727a70; font-size: 9px; letter-spacing: .035em; text-transform: capitalize; text-align: right; }
+@media (max-width: 460px) {
+  .order-history-card__header { align-items: flex-start; }
+  .order-history-card__statuses { max-width: 46%; }
+  .order-payment-status { line-height: 1.45; }
+}
 .order-history-card__header .eyebrow { margin: 0 0 5px; }
 .order-history-card__header time { color: #7a8076; font-size: 10px; }
 .order-history-items { display: grid; gap: 12px; margin: 0; padding: 17px 0; list-style: none; }

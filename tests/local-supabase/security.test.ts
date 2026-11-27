@@ -59,7 +59,7 @@ async function resetFixtureState() {
     fixtureClient.from('seller_profiles').update({ status: 'pending' }).eq('id', userIds.customerTwo),
     fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.seller),
     fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.sellerPeer),
-    fixtureClient.from('products').update({ inventory_count: 5, reserved_count: 0, status: 'active' }).eq('id', productIds.inventory),
+    fixtureClient.from('products').update({ inventory_count: 5, reserved_count: 0, status: 'active', currency: 'USD' }).eq('id', productIds.inventory),
     fixtureClient.from('products').update({ inventory_count: 3, reserved_count: 0, status: 'draft' }).eq('id', productIds.peerDraft),
   ])
 
@@ -88,6 +88,58 @@ async function reserveCart(client: SupabaseClient, addressId: string, idempotenc
     p_address_id: addressId,
     p_idempotency_key: idempotencyKey,
   })
+}
+
+async function reserveNgnPayment() {
+  const { error: currencyError } = await fixtureClient.from('products')
+    .update({ currency: 'NGN' })
+    .eq('id', productIds.inventory)
+  if (currencyError) throw currencyError
+
+  const addressId = await addTestAddress(clients.customer, userIds.customer)
+  const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 1 })
+  if (added.error) throw added.error
+  const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+  if (reserved.error) throw reserved.error
+
+  const { data: order, error: orderError } = await fixtureClient.from('orders')
+    .select('id,buyer_id,total,currency')
+    .eq('id', reserved.data)
+    .single()
+  if (orderError) throw orderError
+  const [whole, fraction = ''] = String(order.total).split('.')
+  const amountKobo = (BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, '0'))).toString()
+  const reference = `local-${crypto.randomUUID()}`
+  const { data: attempt, error: attemptError } = await fixtureClient.from('payment_attempts').insert({
+    order_id: order.id,
+    buyer_id: order.buyer_id,
+    reference,
+    amount_kobo: amountKobo,
+    currency: order.currency,
+    status: 'pending',
+  }).select('id').single()
+  if (attemptError) throw attemptError
+  return { orderId: order.id, amountKobo, reference, attemptId: attempt.id }
+}
+
+function paymentResult(input: {
+  reference: string
+  amountKobo: string
+  transactionId: string
+  status: 'success' | 'failed' | 'abandoned' | 'pending'
+  eventType?: 'charge.success' | 'charge.failed'
+}) {
+  return {
+    p_reference: input.reference,
+    p_actual_reference: input.reference,
+    p_transaction_id: input.transactionId,
+    p_domain: 'test',
+    p_status: input.status,
+    p_amount_kobo: input.amountKobo,
+    p_currency: 'NGN',
+    p_paid_at: input.status === 'success' ? new Date().toISOString() : null,
+    p_event_type: input.eventType ?? null,
+  }
 }
 
 async function signedInClient(email: string) {
@@ -457,5 +509,166 @@ describe('local inventory reservation behavior', () => {
       .single()
     if (orderError) throw orderError
     expect(order).toMatchObject({ status: 'paid', inventory_reservation_state: 'consumed', payment_reference: callback.p_payment_reference })
+  })
+
+  it('restricts payment attempts to their buyer and prevents browser writes', async () => {
+    const payment = await reserveNgnPayment()
+    const [ownAttempt, otherAttempt, forgedUpdate] = await Promise.all([
+      clients.customer.from('payment_attempts').select('id,status').eq('id', payment.attemptId).single(),
+      clients.customerTwo.from('payment_attempts').select('id').eq('id', payment.attemptId).maybeSingle(),
+      clients.customer.from('payment_attempts').update({ status: 'succeeded' }).eq('id', payment.attemptId),
+    ])
+
+    expect(ownAttempt.data?.status).toBe('pending')
+    expect(otherAttempt.data).toBeNull()
+    expect(forgedUpdate.error).not.toBeNull()
+  })
+
+  it('settles a verified payment once and records duplicate webhook deliveries idempotently', async () => {
+    const payment = await reserveNgnPayment()
+    const callback = paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId: '9007199254740993',
+      status: 'success',
+      eventType: 'charge.success',
+    })
+    const results = await Promise.all([
+      fixtureClient.rpc('record_paystack_verification', callback),
+      fixtureClient.rpc('record_paystack_verification', callback),
+    ])
+    expect(results.map((result) => result.data)).toEqual(['succeeded', 'succeeded'])
+    expect(results.map((result) => result.error)).toEqual([null, null])
+
+    const [attempt, order, product, event] = await Promise.all([
+      fixtureClient.from('payment_attempts').select('status,provider_transaction_id').eq('id', payment.attemptId).single(),
+      fixtureClient.from('orders').select('status,inventory_reservation_state,payment_reference').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('inventory_count,reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('paystack_webhook_events').select('delivery_count').eq('transaction_id', '9007199254740993').single(),
+    ])
+    expect(attempt.data).toMatchObject({ status: 'succeeded', provider_transaction_id: '9007199254740993' })
+    expect(order.data).toMatchObject({ status: 'paid', inventory_reservation_state: 'consumed', payment_reference: payment.reference })
+    expect(product.data).toMatchObject({ inventory_count: 4, reserved_count: 0 })
+    expect(event.data?.delivery_count).toBe(2)
+  })
+
+  it('releases a failed payment reservation once and keeps the attempt failed', async () => {
+    const payment = await reserveNgnPayment()
+    const callback = paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId: '9007199254740994',
+      status: 'failed',
+      eventType: 'charge.failed',
+    })
+    const first = await fixtureClient.rpc('record_paystack_verification', callback)
+    const repeated = await fixtureClient.rpc('record_paystack_verification', callback)
+    const [order, product, attempt] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status').eq('id', payment.attemptId).single(),
+    ])
+
+    expect(first.data).toBe('failed')
+    expect(repeated.data).toBe('failed')
+    expect(order.data).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released' })
+    expect(product.data?.reserved_count).toBe(0)
+    expect(attempt.data?.status).toBe('failed')
+  })
+
+  it('marks late verified success for refund review without consuming expired inventory', async () => {
+    const payment = await reserveNgnPayment()
+    const { error: expiryError } = await fixtureClient.from('orders')
+      .update({ reservation_expires_at: new Date(Date.now() - 1000).toISOString() })
+      .eq('id', payment.orderId)
+    if (expiryError) throw expiryError
+
+    const result = await fixtureClient.rpc('record_paystack_verification', paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId: '9007199254740995',
+      status: 'success',
+    }))
+    const [order, product, attempt] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state,payment_reference').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('reserved_count,inventory_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status').eq('id', payment.attemptId).single(),
+    ])
+
+    expect(result.data).toBe('refund_required')
+    expect(order.data).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released', payment_reference: null })
+    expect(product.data).toMatchObject({ inventory_count: 5, reserved_count: 0 })
+    expect(attempt.data?.status).toBe('refund_required')
+  })
+
+  it('requires one provider transaction id per payment reference', async () => {
+    const payment = await reserveNgnPayment()
+    const pending = await fixtureClient.rpc('record_paystack_verification', paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId: '9007199254740998',
+      status: 'pending',
+    }))
+    const conflictingSuccess = await fixtureClient.rpc('record_paystack_verification', paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId: '9007199254740999',
+      status: 'success',
+    }))
+    const [order, product, attempt] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('inventory_count,reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status,provider_transaction_id').eq('id', payment.attemptId).single(),
+    ])
+
+    expect(pending.data).toBe('pending')
+    expect(conflictingSuccess.data).toBe('refund_required')
+    expect(order.data).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released' })
+    expect(product.data).toMatchObject({ inventory_count: 5, reserved_count: 0 })
+    expect(attempt.data).toMatchObject({ status: 'refund_required', provider_transaction_id: '9007199254740998' })
+  })
+
+  it('does not fulfill a successful transaction with the wrong amount', async () => {
+    const payment = await reserveNgnPayment()
+    const wrongAmount = (BigInt(payment.amountKobo) + BigInt(1)).toString()
+    const result = await fixtureClient.rpc('record_paystack_verification', paymentResult({
+      reference: payment.reference,
+      amountKobo: wrongAmount,
+      transactionId: '9007199254740996',
+      status: 'success',
+    }))
+    const [order, product, attempt] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('inventory_count,reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status').eq('id', payment.attemptId).single(),
+    ])
+
+    expect(result.data).toBe('refund_required')
+    expect(order.data).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released' })
+    expect(product.data).toMatchObject({ inventory_count: 5, reserved_count: 0 })
+    expect(attempt.data?.status).toBe('refund_required')
+  })
+
+  it('does not fulfill a successful transaction with a mismatched currency', async () => {
+    const payment = await reserveNgnPayment()
+    const result = await fixtureClient.rpc('record_paystack_verification', {
+      ...paymentResult({
+        reference: payment.reference,
+        amountKobo: payment.amountKobo,
+        transactionId: '9007199254740997',
+        status: 'success',
+      }),
+      p_currency: 'USD',
+    })
+    const [order, product, attempt] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('inventory_count,reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status').eq('id', payment.attemptId).single(),
+    ])
+
+    expect(result.data).toBe('refund_required')
+    expect(order.data).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released' })
+    expect(product.data).toMatchObject({ inventory_count: 5, reserved_count: 0 })
+    expect(attempt.data?.status).toBe('refund_required')
   })
 })
