@@ -1,6 +1,7 @@
 import { MarketplaceStorefront } from '@/components/marketplace-storefront'
+import { getPublicCatalog } from '@/lib/marketplace/catalog'
 
-export default function Page() {
-  return <MarketplaceStorefront />
+export default async function Page() {
+  const catalog = await getPublicCatalog()
+  return <MarketplaceStorefront {...catalog} />
 }
-
