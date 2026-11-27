@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -30,9 +30,17 @@ let productIds: { inventory: string; peerDraft: string }
 
 async function resetFixtureState() {
   const fixtureUsers = [userIds.customer, userIds.customerTwo, userIds.seller, userIds.sellerPeer, userIds.admin]
+  const { error: expireMarkError } = await fixtureClient.from('orders')
+    .update({ reservation_expires_at: new Date(0).toISOString() })
+    .in('buyer_id', fixtureUsers)
+    .eq('inventory_reservation_state', 'reserved')
+  if (expireMarkError) throw expireMarkError
+
+  const { error: expiryError } = await fixtureClient.rpc('expire_inventory_reservations')
+  if (expiryError) throw expiryError
+
   const { data: carts, error: cartsError } = await fixtureClient.from('carts').select('id').in('user_id', fixtureUsers)
   if (cartsError) throw cartsError
-
   const cartIds = (carts ?? []).map((cart) => cart.id)
   if (cartIds.length) {
     const { error } = await fixtureClient.from('cart_items').delete().in('cart_id', cartIds)
@@ -42,6 +50,7 @@ async function resetFixtureState() {
   const results = await Promise.all([
     fixtureClient.from('carts').delete().in('user_id', fixtureUsers),
     fixtureClient.from('customer_addresses').delete().in('user_id', fixtureUsers),
+    fixtureClient.from('orders').delete().in('buyer_id', fixtureUsers),
     fixtureClient.from('profiles').update({ role: 'customer' }).eq('id', userIds.customer),
     fixtureClient.from('profiles').update({ role: 'customer' }).eq('id', userIds.customerTwo),
     fixtureClient.from('profiles').update({ role: 'seller' }).eq('id', userIds.seller),
@@ -50,12 +59,35 @@ async function resetFixtureState() {
     fixtureClient.from('seller_profiles').update({ status: 'pending' }).eq('id', userIds.customerTwo),
     fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.seller),
     fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.sellerPeer),
-    fixtureClient.from('products').update({ inventory_count: 5, status: 'active' }).eq('id', productIds.inventory),
-    fixtureClient.from('products').update({ inventory_count: 3, status: 'draft' }).eq('id', productIds.peerDraft),
+    fixtureClient.from('products').update({ inventory_count: 5, reserved_count: 0, status: 'active' }).eq('id', productIds.inventory),
+    fixtureClient.from('products').update({ inventory_count: 3, reserved_count: 0, status: 'draft' }).eq('id', productIds.peerDraft),
   ])
 
   const failed = results.find((result) => result.error)
   if (failed?.error) throw failed.error
+}
+
+async function addTestAddress(client: SupabaseClient, userId: string) {
+  const { data, error } = await client.from('customer_addresses').insert({
+    user_id: userId,
+    recipient_name: 'Local Reservation Customer',
+    phone: '+1 555 0199',
+    address_line1: '99 Local Reservation Road',
+    city: 'Testville',
+    region: 'CA',
+    postal_code: '90000',
+    country: 'US',
+    is_default: true,
+  }).select('id').single()
+  if (error) throw error
+  return data.id
+}
+
+async function reserveCart(client: SupabaseClient, addressId: string, idempotencyKey: string) {
+  return client.rpc('create_inventory_reservation', {
+    p_address_id: addressId,
+    p_idempotency_key: idempotencyKey,
+  })
 }
 
 async function signedInClient(email: string) {
@@ -77,6 +109,10 @@ beforeAll(async () => {
   if (inventory.error) throw inventory.error
   if (peerDraft.error) throw peerDraft.error
   productIds = { inventory: inventory.data.id, peerDraft: peerDraft.data.id }
+  await resetFixtureState()
+})
+
+beforeEach(async () => {
   await resetFixtureState()
 })
 
@@ -187,16 +223,145 @@ describe('local Supabase authenticated authorization', () => {
 })
 
 describe('local inventory reservation behavior', () => {
-  it('rejects a single cart quantity above available stock', async () => {
-    const { error } = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 6 })
-    expect(error).not.toBeNull()
+  it('rejects a reservation that exceeds on-hand stock', async () => {
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 5 })
+    expect(added.error).toBeNull()
+
+    const { data: cart, error: cartError } = await fixtureClient.from('carts').select('id').eq('user_id', userIds.customer).single()
+    if (cartError) throw cartError
+    const { error: quantityError } = await fixtureClient.from('cart_items')
+      .update({ quantity: 6 })
+      .eq('cart_id', cart.id)
+      .eq('product_id', productIds.inventory)
+    if (quantityError) throw quantityError
+
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const result = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    expect(result.error?.code).toBe('23514')
   })
 
-  it('prevents two authenticated customers from reserving more than total stock', async () => {
-    const first = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 4 })
-    expect(first.error).toBeNull()
+  it('serializes simultaneous customers so their reservations cannot oversell stock', async () => {
+    const [customerAddress, secondAddress] = await Promise.all([
+      addTestAddress(clients.customer, userIds.customer),
+      addTestAddress(clients.customerTwo, userIds.customerTwo),
+    ])
+    const [firstCart, secondCart] = await Promise.all([
+      clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 4 }),
+      clients.customerTwo.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 2 }),
+    ])
+    expect(firstCart.error).toBeNull()
+    expect(secondCart.error).toBeNull()
 
-    const second = await clients.customerTwo.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 2 })
-    expect(second.error).not.toBeNull()
+    const results = await Promise.all([
+      reserveCart(clients.customer, customerAddress, crypto.randomUUID()),
+      reserveCart(clients.customerTwo, secondAddress, crypto.randomUUID()),
+    ])
+    expect(results.filter((result) => !result.error)).toHaveLength(1)
+    expect(results.filter((result) => result.error?.code === '23514')).toHaveLength(1)
+
+    const { data: product, error } = await fixtureClient.from('products')
+      .select('inventory_count,reserved_count')
+      .eq('id', productIds.inventory)
+      .single()
+    if (error) throw error
+    expect(product.reserved_count).toBeGreaterThan(0)
+    expect(product.reserved_count).toBeLessThanOrEqual(product.inventory_count)
+  })
+
+  it('expires unpaid reservations and makes their stock available again', async () => {
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 4 })
+    expect(added.error).toBeNull()
+    const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    if (reserved.error) throw reserved.error
+
+    const { error: forceExpiryError } = await fixtureClient.from('orders')
+      .update({ reservation_expires_at: new Date(Date.now() - 1000).toISOString() })
+      .eq('id', reserved.data)
+    if (forceExpiryError) throw forceExpiryError
+
+    const expired = await fixtureClient.rpc('expire_inventory_reservations')
+    expect(expired.error).toBeNull()
+
+    const { data: order, error: orderError } = await fixtureClient.from('orders')
+      .select('status,inventory_reservation_state,reservation_closed_reason')
+      .eq('id', reserved.data)
+      .single()
+    if (orderError) throw orderError
+    expect(order).toMatchObject({ status: 'cancelled', inventory_reservation_state: 'released', reservation_closed_reason: 'expired' })
+
+    const { data: product, error: productError } = await fixtureClient.from('products')
+      .select('reserved_count')
+      .eq('id', productIds.inventory)
+      .single()
+    if (productError) throw productError
+    expect(product.reserved_count).toBe(0)
+
+    const secondAddress = await addTestAddress(clients.customerTwo, userIds.customerTwo)
+    const secondCart = await clients.customerTwo.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 5 })
+    expect(secondCart.error).toBeNull()
+    const availableAgain = await reserveCart(clients.customerTwo, secondAddress, crypto.randomUUID())
+    expect(availableAgain.error).toBeNull()
+  })
+
+  it('releases stock on customer cancellation and treats repeated cancellation as idempotent', async () => {
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 3 })
+    expect(added.error).toBeNull()
+    const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    if (reserved.error) throw reserved.error
+
+    const cancellation = { p_order_id: reserved.data }
+    const unauthorizedCancel = await clients.customerTwo.rpc('cancel_inventory_reservation', cancellation)
+    const firstCancel = await clients.customer.rpc('cancel_inventory_reservation', cancellation)
+    const repeatedCancel = await clients.customer.rpc('cancel_inventory_reservation', cancellation)
+    expect(unauthorizedCancel.error).not.toBeNull()
+    expect(firstCancel.error).toBeNull()
+    expect(repeatedCancel.error).toBeNull()
+
+    const { data: product, error } = await fixtureClient.from('products')
+      .select('reserved_count')
+      .eq('id', productIds.inventory)
+      .single()
+    if (error) throw error
+    expect(product.reserved_count).toBe(0)
+  })
+
+  it('converts a reservation to a sale once and ignores duplicate payment callbacks', async () => {
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 3 })
+    expect(added.error).toBeNull()
+    const idempotencyKey = crypto.randomUUID()
+    const reserved = await reserveCart(clients.customer, addressId, idempotencyKey)
+    if (reserved.error) throw reserved.error
+
+    const repeatedReservation = await reserveCart(clients.customer, addressId, idempotencyKey)
+    expect(repeatedReservation.data).toBe(reserved.data)
+    expect(repeatedReservation.error).toBeNull()
+
+    const callback = { p_order_id: reserved.data, p_payment_reference: 'local-test-payment-reference' }
+    const untrustedCompletion = await clients.customer.rpc('complete_inventory_reservation', callback)
+    expect(untrustedCompletion.error).not.toBeNull()
+
+    const [firstCompletion, repeatedCompletion] = await Promise.all([
+      fixtureClient.rpc('complete_inventory_reservation', callback),
+      fixtureClient.rpc('complete_inventory_reservation', callback),
+    ])
+    expect(firstCompletion.data).toBe(true)
+    expect(repeatedCompletion.data).toBe(true)
+
+    const { data: product, error: productError } = await fixtureClient.from('products')
+      .select('inventory_count,reserved_count')
+      .eq('id', productIds.inventory)
+      .single()
+    if (productError) throw productError
+    expect(product).toMatchObject({ inventory_count: 2, reserved_count: 0 })
+
+    const { data: order, error: orderError } = await fixtureClient.from('orders')
+      .select('status,inventory_reservation_state,payment_reference')
+      .eq('id', reserved.data)
+      .single()
+    if (orderError) throw orderError
+    expect(order).toMatchObject({ status: 'paid', inventory_reservation_state: 'consumed', payment_reference: callback.p_payment_reference })
   })
 })
