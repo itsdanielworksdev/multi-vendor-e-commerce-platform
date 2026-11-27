@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { localEnvironment, localProjectRoot } from './local-supabase-env.mjs'
+import { localEnvironment, localProjectRoot, readLocalSupabaseEnv } from './local-supabase-env.mjs'
 
 const action = process.argv[2]
 const commands = {
@@ -10,9 +10,14 @@ const commands = {
 
 if (!commands[action]) throw new Error('Usage: node scripts/run-local-supabase.mjs <dev|test|seed>')
 const [command, args] = commands[action]
+const env = localEnvironment()
+if (action === 'test') {
+  env.LOCAL_SUPABASE_SERVICE_ROLE_KEY = readLocalSupabaseEnv().LOCAL_SUPABASE_SERVICE_ROLE_KEY
+}
+
 const child = spawn(command, args, {
   cwd: localProjectRoot,
-  env: localEnvironment(),
+  env,
   stdio: 'inherit',
 })
 child.on('error', (error) => {

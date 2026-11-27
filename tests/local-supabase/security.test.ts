@@ -3,13 +3,18 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+const serviceRoleKey = process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY
 const password = 'LocalOnly-Marketplace!2026'
 const categoryId = '10000000-0000-4000-8000-000000000001'
 const productSlug = 'local-inventory-test-item'
 
-if (!url || !anonKey || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
+if (!url || !anonKey || !serviceRoleKey || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
   throw new Error('Security tests require the dedicated loopback-only .env.local.supabase environment.')
 }
+
+const fixtureClient = createClient(url, serviceRoleKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+})
 
 const emails = {
   customer: 'customer@marketplace.local.test',
@@ -22,6 +27,36 @@ const emails = {
 let clients: Record<keyof typeof emails, SupabaseClient>
 let userIds: Record<keyof typeof emails, string>
 let productIds: { inventory: string; peerDraft: string }
+
+async function resetFixtureState() {
+  const fixtureUsers = [userIds.customer, userIds.customerTwo, userIds.seller, userIds.sellerPeer, userIds.admin]
+  const { data: carts, error: cartsError } = await fixtureClient.from('carts').select('id').in('user_id', fixtureUsers)
+  if (cartsError) throw cartsError
+
+  const cartIds = (carts ?? []).map((cart) => cart.id)
+  if (cartIds.length) {
+    const { error } = await fixtureClient.from('cart_items').delete().in('cart_id', cartIds)
+    if (error) throw error
+  }
+
+  const results = await Promise.all([
+    fixtureClient.from('carts').delete().in('user_id', fixtureUsers),
+    fixtureClient.from('customer_addresses').delete().in('user_id', fixtureUsers),
+    fixtureClient.from('profiles').update({ role: 'customer' }).eq('id', userIds.customer),
+    fixtureClient.from('profiles').update({ role: 'customer' }).eq('id', userIds.customerTwo),
+    fixtureClient.from('profiles').update({ role: 'seller' }).eq('id', userIds.seller),
+    fixtureClient.from('profiles').update({ role: 'seller' }).eq('id', userIds.sellerPeer),
+    fixtureClient.from('profiles').update({ role: 'admin' }).eq('id', userIds.admin),
+    fixtureClient.from('seller_profiles').update({ status: 'pending' }).eq('id', userIds.customerTwo),
+    fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.seller),
+    fixtureClient.from('seller_profiles').update({ status: 'approved' }).eq('id', userIds.sellerPeer),
+    fixtureClient.from('products').update({ inventory_count: 5, status: 'active' }).eq('id', productIds.inventory),
+    fixtureClient.from('products').update({ inventory_count: 3, status: 'draft' }).eq('id', productIds.peerDraft),
+  ])
+
+  const failed = results.find((result) => result.error)
+  if (failed?.error) throw failed.error
+}
 
 async function signedInClient(email: string) {
   const client = createClient(url!, anonKey!, { auth: { autoRefreshToken: false, persistSession: false } })
@@ -42,10 +77,15 @@ beforeAll(async () => {
   if (inventory.error) throw inventory.error
   if (peerDraft.error) throw peerDraft.error
   productIds = { inventory: inventory.data.id, peerDraft: peerDraft.data.id }
+  await resetFixtureState()
 })
 
 afterAll(async () => {
-  await Promise.all(Object.values(clients ?? {}).map((client) => client.auth.signOut()))
+  try {
+    if (userIds && productIds) await resetFixtureState()
+  } finally {
+    await Promise.all(Object.values(clients ?? {}).map((client) => client.auth.signOut()))
+  }
 })
 
 describe('local Supabase authenticated authorization', () => {
