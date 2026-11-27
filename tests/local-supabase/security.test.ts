@@ -63,6 +63,27 @@ describe('local Supabase authenticated authorization', () => {
     expect(adminProfiles.data).toHaveLength(Object.keys(emails).length)
   })
 
+  it('lets a Customer save an address but prevents another user from reading it', async () => {
+    const saved = await clients.customer.from('customer_addresses').insert({
+      user_id: userIds.customer,
+      recipient_name: 'Local Test Customer',
+      phone: '+1 555 0100',
+      address_line1: '10 Local Test Street',
+      city: 'Testville',
+      region: 'CA',
+      postal_code: '90000',
+      country: 'US',
+      is_default: true,
+    }).select('id').single()
+    if (saved.error) throw saved.error
+
+    const ownAddress = await clients.customer.from('customer_addresses').select('id').eq('id', saved.data.id).single()
+    const otherAddress = await clients.customerTwo.from('customer_addresses').select('id').eq('id', saved.data.id).maybeSingle()
+
+    expect(ownAddress.data?.id).toBe(saved.data.id)
+    expect(otherAddress.data).toBeNull()
+  })
+
   it('allows only an Admin to review a pending Seller application', async () => {
     const denied = await clients.customer.rpc('review_seller_application', {
       p_seller_id: userIds.customerTwo,
@@ -83,12 +104,14 @@ describe('local Supabase authenticated authorization', () => {
 
   it('limits sellers to their own listings and lets admins see non-public drafts', async () => {
     const ownListing = await clients.seller.from('products').select('id').eq('id', productIds.inventory).single()
+    const ownListingUpdate = await clients.seller.from('products').update({ inventory_count: 5 }).eq('id', productIds.inventory).select('id').single()
     const peerDraftForSeller = await clients.seller.from('products').select('id').eq('id', productIds.peerDraft).maybeSingle()
     const draftForCustomer = await clients.customer.from('products').select('id').eq('id', productIds.peerDraft).maybeSingle()
     const draftForAdmin = await clients.admin.from('products').select('id').eq('id', productIds.peerDraft).single()
     const unauthorizedUpdate = await clients.seller.from('products').update({ status: 'active' }).eq('id', productIds.peerDraft).select('id')
 
     expect(ownListing.data?.id).toBe(productIds.inventory)
+    expect(ownListingUpdate.data?.id).toBe(productIds.inventory)
     expect(peerDraftForSeller.data).toBeNull()
     expect(draftForCustomer.data).toBeNull()
     expect(draftForAdmin.data?.id).toBe(productIds.peerDraft)
