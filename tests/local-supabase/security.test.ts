@@ -626,6 +626,38 @@ describe('local inventory reservation behavior', () => {
     expect(event.data?.delivery_count).toBe(2)
   })
 
+  it('marks a reversed successful payment for review without restoring sold inventory', async () => {
+    const payment = await reserveNgnPayment()
+    const transactionId = '9007199254741100'
+    const settled = await fixtureClient.rpc('record_paystack_verification', paymentResult({
+      reference: payment.reference,
+      amountKobo: payment.amountKobo,
+      transactionId,
+      status: 'success',
+      eventType: 'charge.success',
+    }))
+    expect(settled.data).toBe('succeeded')
+
+    const reversed = await fixtureClient.rpc('record_paystack_reversal', {
+      p_reference: payment.reference,
+      p_transaction_id: transactionId,
+      p_paid_at: new Date().toISOString(),
+      p_event_type: 'charge.failed',
+    })
+    const [order, product, attempt, event] = await Promise.all([
+      fixtureClient.from('orders').select('status,inventory_reservation_state,payment_reference').eq('id', payment.orderId).single(),
+      fixtureClient.from('products').select('inventory_count,reserved_count').eq('id', productIds.inventory).single(),
+      fixtureClient.from('payment_attempts').select('status').eq('id', payment.attemptId).single(),
+      fixtureClient.from('paystack_webhook_events').select('event_type').eq('event_type', 'charge.failed').eq('transaction_id', transactionId).single(),
+    ])
+
+    expect(reversed.data).toBe('refund_required')
+    expect(order.data).toMatchObject({ status: 'paid', inventory_reservation_state: 'consumed', payment_reference: payment.reference })
+    expect(product.data).toMatchObject({ inventory_count: 4, reserved_count: 0 })
+    expect(attempt.data?.status).toBe('refund_required')
+    expect(event.data?.event_type).toBe('charge.failed')
+  })
+
   it('releases a failed payment reservation once and keeps the attempt failed', async () => {
     const payment = await reserveNgnPayment()
     const callback = paymentResult({

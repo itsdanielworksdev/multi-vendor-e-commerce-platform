@@ -191,5 +191,6 @@ export function classifyPaystackTransaction(
   }
   if (transaction.status === 'success') return 'success' as const
   if (transaction.status === 'failed' || transaction.status === 'abandoned') return 'failed' as const
+  if (transaction.status === 'reversed') return 'reversed' as const
   return 'pending' as const
 }

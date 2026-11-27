@@ -49,7 +49,7 @@ export function MarketplaceStorefront({ products, categories, error = false }: P
           <button className="mobile-menu-button" onClick={() => setMobileMenuOpen((open) => !open)} aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'} aria-expanded={mobileMenuOpen}>{mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}</button>
         </div>
       </header>
-      <div className="category-strip" aria-label="Shop categories">{categories.map((item) => <a href="#discover" key={item.id} onClick={() => changeCategory(item.slug)}>{item.name}</a>)}<a href="#discover" onClick={() => changeCategory('all')}>All finds</a></div>
+      <nav className="category-strip" aria-label="Shop categories">{categories.map((item) => <a href="#discover" key={item.id} onClick={() => changeCategory(item.slug)}>{item.name}</a>)}<a href="#discover" onClick={() => changeCategory('all')}>All finds</a></nav>
 
       <section className="hero" id="top" aria-labelledby="hero-title">
         <div className="hero-copy"><p className="eyebrow"><span className="eyebrow-dot" /> A marketplace with a point of view</p><h1 id="hero-title">Good things<br />have <em>good</em> stories.</h1><p className="hero-description">Thoughtful finds from independent makers around the world. Made with care, chosen to stay.</p><a className="button button--dark" href="#discover">Explore the collection <ArrowRight size={16} /></a><div className="hero-note"><span className="hero-note__line" /><span>Small batches. Big heart.</span></div></div>

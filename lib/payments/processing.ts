@@ -41,6 +41,19 @@ export async function verifyAndRecordPaystackReference(input: {
     currency: typedAttempt.currency,
   }
   const outcome = classifyPaystackTransaction(transaction, expected)
+  if (outcome === 'reversed') {
+    const { data: reversalState, error: reversalError } = await admin.rpc('record_paystack_reversal', {
+      p_reference: typedAttempt.reference,
+      p_transaction_id: normalizeTransactionId(transaction.id),
+      p_paid_at: transaction.paid_at && Number.isFinite(Date.parse(transaction.paid_at))
+        ? new Date(transaction.paid_at).toISOString()
+        : null,
+      p_event_type: input.eventType ?? null,
+    })
+    if (reversalError) throw new Error('Reversed payment could not be recorded.')
+    return reversalState as PaymentState
+  }
+
   const providerStatus = ['success', 'failed', 'abandoned', 'pending'].includes(transaction.status)
     ? transaction.status
     : 'pending'

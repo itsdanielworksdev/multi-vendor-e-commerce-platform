@@ -286,7 +286,7 @@ The migration installs `pg_cron`, registers one active `expire-inventory-reserva
 pnpm exec supabase db query "select jobname, schedule, command, username, active from cron.job where jobname = 'expire-inventory-reservations';"
 ```
 
-The suite checks NGN defaults for new listings, rejection of USD listing creation and implicit relabelling, historical USD order/item snapshots and immutability of their currency, amounts, and quantities; it also checks the 15-minute reservation lifetime, stock exhaustion and concurrent reservations, expiry and stock release, cancellation and repeated cancellation, duplicate payment finalization, payment-attempt buyer isolation, duplicate webhook delivery, failure release, amount mismatch and late-success reconciliation, and Customer/Seller/Admin authorization and RLS boundaries. It verifies protected expiry/payment RPCs reject authenticated users. The helper refuses to run unless its URL is loopback and uses only the local service-role key. `pnpm supabase:local:env` writes `.env.local.supabase` with restricted file permissions; never commit it or reuse its test credentials outside the local stack. When finished, stop local containers with `pnpm exec supabase stop`. The local database reset is destructive to local test data, so save anything in that local database you want to keep before step 4.
+The suite checks NGN defaults for new listings, rejection of USD listing creation and implicit relabelling, historical USD order/item snapshots and immutability of their currency, amounts, and quantities; it also checks the 15-minute reservation lifetime, stock exhaustion and concurrent reservations, expiry and stock release, cancellation and repeated cancellation, duplicate payment finalization, payment-attempt buyer isolation, duplicate webhook delivery, failure release, amount mismatch, late-success reconciliation, and reversed-payment reconciliation, plus Customer/Seller/Admin authorization and RLS boundaries. It verifies protected expiry/payment RPCs reject authenticated users. The helper refuses to run unless its URL is loopback and uses only the local service-role key. `pnpm supabase:local:env` writes `.env.local.supabase` with restricted file permissions; never commit it or reuse its test credentials outside the local stack. When finished, stop local containers with `pnpm exec supabase stop`. The local database reset is destructive to local test data, so save anything in that local database you want to keep before step 4.
 
 For an environment-specific `pg_cron` preflight, run this read-only SQL in that environment before applying the migration:
 
@@ -315,7 +315,45 @@ The application is built with Next.js and is suitable for deployment to Vercel w
 - Provisioning the first administrator through a trusted database workflow.
 - Adding categories and active products through a trusted database workflow.
 
-A Ready Vercel Production deployment exists at [multi-vendor-e-commerce-platform-itsdanielworksdev1.vercel.app](https://multi-vendor-e-commerce-platform-itsdanielworksdev1.vercel.app). It currently follows `main`; draft PR #3 is not merged, so its changes are not in that production deployment. After the PR is approved and merged, Vercel must finish a new production deployment before those changes are live. Payment processing and order placement remain disabled. Authenticated production workflows and environment readiness have not been verified.
+A Vercel Production deployment is referenced in the project history, but deployment settings and live behavior were not inspected for this readiness review. Draft PR #3 remains unmerged; this branch is not live in production. Payment processing and order placement remain gated off. Authenticated production workflows, production environment values, and deployed behavior are unverified.
+
+### Production deployment checklist
+
+This checklist records prerequisites; it is not a production-readiness certification. Do not deploy or modify hosted services as part of the current review.
+
+**Vercel project and build**
+- Confirm the Vercel project is connected to the intended repository, team, root directory, and approved production branch. No `vercel.json` is present; the project uses Next.js defaults plus `next.config.mjs` response headers.
+- Use a supported Node.js version (20.9 or later) and the repository's pinned pnpm version. Confirm the Vercel build uses `pnpm build` and the deployment output is successful before promoting it.
+- `pnpm audit --prod` currently reports no known production dependency vulnerabilities. A full `pnpm audit` reports 29 advisories (2 high, 23 moderate, 4 low), all in the development-only `shadcn` CLI dependency graph; keep that toolchain updated and review those advisories before changing build dependencies.
+- The app currently sends `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, HSTS, and a restrictive `Permissions-Policy`. A Content-Security-Policy is not configured; assess it in report-only mode after enumerating actual Supabase and Vercel Analytics origins.
+
+**Vercel environment variables**
+- Required for the storefront and Supabase Auth: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is supported).
+- Required for sign-in, registration, and password recovery: `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Auth fails closed when the rate limiter is missing or unavailable.
+- Vercel supplies `VERCEL_URL`; production confirmation links now prefer `VERCEL_PROJECT_PRODUCTION_URL` when available, while Preview links use that deployment's `VERCEL_URL`. Check that each generated `/auth/callback` URL is in the correct Supabase redirect allow-list.
+- Never put service-role, secret, JWT, database, or payment credentials in `NEXT_PUBLIC_*` variables. No production values were read or changed in this review.
+- Keep `PAYSTACK_NGN_PRICING_APPROVED` unset or `false`, and `PAYSTACK_ALLOW_LEGACY_WEBHOOK_SIGNATURE` unset or `false`. Do not configure payment credentials or server-side service-role access until the payment launch gates below are approved. If later approved for test-mode, the server-only names are `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`), with `SUPABASE_URL` optional when the public Supabase URL is set. None may be exposed through `NEXT_PUBLIC_*`. The code rejects live `sk_live_` keys.
+
+**Supabase production project**
+- Verify the project URL and publishable/anon key belong to the intended production project, not a local or preview environment. The production project was not inspected or modified.
+- Before any future migration, run the complete local migration/reset and database suite, review the migration diff and `pg_cron` availability, then use an explicitly approved release procedure for the intended project. Do not use the production SQL editor as a substitute for local validation.
+- Set the Supabase Auth Site URL to the canonical production origin. Allow the exact production callback `https://<VERCEL_PROJECT_PRODUCTION_URL>/auth/callback`; add only the specific preview callback URLs needed for testing. Keep `NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL` unset in production.
+- Before public account creation, confirm email confirmation, SMTP delivery, password policy, and recovery redirects in Supabase Auth. Provision the first administrator only through an approved, auditable database workflow; never through public sign-up.
+
+**Storage and operational monitoring**
+- The application does not currently upload files or call Supabase Storage. Product `image_url` exists in the schema, but there is no bucket, upload UI, or storage policy in this repository; product views use bundled images or a placeholder. No production bucket is required for the current app. If uploads are introduced later, define ownership, access, validation, size/type limits, and RLS policies before creating a bucket.
+- Application failures are logged with safe error codes using `console.error`; no Sentry/exception-monitoring integration or application-specific health endpoint is configured. Plan to monitor Vercel function logs and Supabase Auth/database health without logging credentials or personal data.
+
+**Payment and order launch gates**
+- Keep the checkout UI and payment routes disabled. Do not set the NGN approval flag or configure Paystack keys until Docker-backed migrations, RLS, reservation/payment tests, and authenticated workflow checks pass, and payment/refund/reconciliation policies are explicitly approved.
+- New seller listings are NGN; legacy USD products and mixed-currency carts are not payable. Shipping/tax calculations, seller commissions/payouts, refunds, disputes/chargebacks, and operational reconciliation are not launch-ready. Paystack webhooks currently handle only `charge.success` and `charge.failed`; this is not full dispute/refund coverage.
+- After those gates are met, separately verify test-mode initialization, signature verification, provider reconciliation, idempotent settlement, expiry/late-success handling, and webhook delivery before considering any live-mode work. Live payments are explicitly out of scope here.
+
+**Release sequence (future, after approval)**
+1. Run `pnpm test`, `pnpm exec tsc --noEmit`, and `pnpm build`; on a Docker-capable machine run the documented local Supabase reset, seed, security suite, and authenticated customer/seller/admin workflows.
+2. Review all migrations and configuration changes, verify the approved Supabase project and backup/rollback plan, then apply migrations only through the authorized release procedure.
+3. Configure the Vercel variables and Supabase Auth URLs above, establish the initial admin and catalog through trusted workflows, and deploy only after code review/merge approval.
+4. Smoke-test public catalog, sign-in/recovery, customer isolation, seller ownership, admin restrictions, error handling, and logs on the approved environment. Keep order placement and payments disabled until their separate approval.
 
 ## Roadmap
 

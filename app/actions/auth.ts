@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { checkAuthRateLimit } from '@/lib/auth-rate-limit'
+import { authCallbackUrl } from '@/lib/auth-callback-url'
 import { z } from 'zod'
 import { redirect } from 'next/navigation'
 import type { AuthActionState } from '@/components/auth/auth-form'
@@ -12,14 +13,6 @@ const passwordSchema = z.string().min(8).max(128)
 function text(formData: FormData, key: string) {
   const value = formData.get(key)
   return typeof value === 'string' ? value.trim() : ''
-}
-
-function authCallbackUrl() {
-  if (process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL) {
-    return process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL
-  }
-  const host = process.env.VERCEL_URL
-  return host ? `https://${host}/auth/callback` : 'http://localhost:3000/auth/callback'
 }
 
 function recoveryCallbackUrl() {

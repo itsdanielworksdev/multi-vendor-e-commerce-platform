@@ -118,6 +118,7 @@ main { overflow: hidden; }
 .search-box { display: flex; align-items: center; gap: 9px; width: 205px; color: #69766d; border-bottom: 1px solid #d8d7cb; padding: 8px 0; }
 .search-box input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 11px; color: var(--foreground); }
 .search-box input::placeholder { color: #81877f; }
+.search-box:focus-within { border-bottom-color: #496454; }
 .icon-link { font-size: 11px; white-space: nowrap; }
 .bag-link { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .mobile-menu-button { display: none; border: 0; background: transparent; padding: 5px; }
@@ -331,6 +332,7 @@ main { overflow: hidden; }
 .catalog-filter { display: flex; flex-direction: column; gap: 7px; min-width: 145px; color: #69756b; font-size: 9px; }
 .catalog-filter select { min-height: 39px; padding: 0 30px 0 11px; border: 1px solid #d8d7cb; border-radius: 0; background: #f8f6ef; color: #34483a; font-size: 10px; }
 .catalog-search { display: flex; align-items: center; gap: 9px; min-height: 39px; width: min(100%, 300px); margin-left: auto; padding: 0 11px; border: 1px solid #d8d7cb; color: #69766d; background: #f8f6ef; }
+.catalog-search:focus-within { outline: 2px solid #496454; outline-offset: 2px; }
 .catalog-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font-size: 10px; }
 .catalog-search input::placeholder { color: #81877f; }
 .catalog-state { padding: 50px 24px; text-align: center; color: #68756c; }

@@ -140,6 +140,7 @@ describe('Paystack transaction boundaries', () => {
     const expected = { reference: 'mp_testreference', amountKobo: '12345', currency: 'NGN' }
     expect(classifyPaystackTransaction(transaction({ reference: expected.reference }), expected)).toBe('success')
     expect(classifyPaystackTransaction(transaction({ status: 'failed', reference: expected.reference }), expected)).toBe('failed')
+    expect(classifyPaystackTransaction(transaction({ status: 'reversed', reference: expected.reference }), expected)).toBe('reversed')
     expect(classifyPaystackTransaction(transaction({ reference: 'other-reference' }), expected)).toBe('mismatch')
     expect(classifyPaystackTransaction(transaction({ amount: '12344', reference: expected.reference }), expected)).toBe('mismatch')
     expect(classifyPaystackTransaction(transaction({ currency: 'USD', reference: expected.reference }), expected)).toBe('mismatch')
