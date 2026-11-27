@@ -105,7 +105,7 @@ The SQL migrations in `supabase/migrations/` are the source of truth for the cur
 
 Refund processing, reviews, notifications, seller-order records, product-image records, and inventory-movement records are not part of the current migrations.
 
-The repository does not include a catalog seed script. Local Supabase development is configured in `supabase/config.toml`. Bootstrap the first administrator through a trusted database workflow; that administrator can then add categories, and approved sellers can create and publish products through the application.
+The local-only seed script provisions disposable test accounts and product fixtures for database validation; it is not a production catalog bootstrap. Local Supabase development is configured in `supabase/config.toml`. Bootstrap the first administrator in a hosted environment only through a separately reviewed trusted database workflow; approved sellers can then create and publish products through the application.
 
 ## Security
 
