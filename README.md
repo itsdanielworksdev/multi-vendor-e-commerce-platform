@@ -79,7 +79,7 @@ Paystack test-mode initialization, server verification, signed webhook handling,
 | Analytics | Vercel Analytics |
 | Package manager | pnpm 12.3.4 (declared in `package.json`) |
 
-The repository does not include Supabase Storage upload code, React Hook Form, or Playwright. Vitest covers catalog validation, slug generation, and Paystack gateway safety helpers.
+The repository does not include Supabase Storage upload code or React Hook Form. Vitest covers catalog validation, slug generation, demo isolation, and Paystack gateway safety helpers. Playwright browser tests cover storefront navigation, catalog filtering, empty states, sign-up form validation, and narrow mobile overflow using a mock Supabase service.
 
 ## Architecture
 
@@ -240,6 +240,7 @@ Available package scripts:
 ```bash
 pnpm dev
 pnpm test
+pnpm test:e2e
 pnpm build
 pnpm start
 ```
@@ -250,7 +251,7 @@ TypeScript can be checked with:
 pnpm exec tsc --noEmit
 ```
 
-`pnpm test` runs the Vitest unit suite. The database-backed reservation/security suite is deliberately separate and requires Docker plus an isolated local Supabase stack; it never uses the project `.env.local` or production credentials. It has not been run in the current sandbox because Docker is unavailable.
+`pnpm test` runs the Vitest unit suite. `pnpm test:e2e` runs the Playwright storefront smoke tests against an isolated mock Supabase service and requires the Playwright Chromium browser to be installed. The database-backed reservation/security suite is deliberately separate and requires Docker plus an isolated local Supabase stack; it never uses the project `.env.local` or production credentials. It has not been run in the current sandbox because Docker is unavailable.
 
 ### Validate database migrations and inventory reservations locally
 
