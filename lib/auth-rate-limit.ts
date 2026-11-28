@@ -17,6 +17,16 @@ type GateResult = 'allowed' | 'limited' | 'unavailable'
 let redisClient: Redis | undefined
 const limiters = new Map<string, Ratelimit>()
 
+function isLocalSupabaseTestMode() {
+  if (process.env.LOCAL_SUPABASE_TEST_MODE !== '1' || process.env.NODE_ENV === 'production') return false
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  } catch {
+    return false
+  }
+}
+
 function getRedis() {
   if (redisClient) return redisClient
   const url = process.env.KV_REST_API_URL
@@ -48,6 +58,8 @@ function getLimiter(flow: AuthFlow, dimension: 'account' | 'ip') {
 }
 
 export async function checkAuthRateLimit(flow: AuthFlow, email: string): Promise<GateResult> {
+  if (isLocalSupabaseTestMode()) return 'allowed'
+
   try {
     const token = process.env.KV_REST_API_TOKEN
     if (!token) throw new Error('Upstash REST token is unavailable.')

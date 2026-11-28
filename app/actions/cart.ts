@@ -31,29 +31,45 @@ export async function addCartItemAction(_state: AuthActionState, formData: FormD
   return { kind: 'success', message: 'Added to your bag.' }
 }
 
-export async function updateCartItemAction(formData: FormData) {
+export async function updateCartItemAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {
   const itemId = text(formData, 'item_id', 36)
   const quantity = Number(formData.get('quantity'))
-  if (!/^[0-9a-f-]{36}$/i.test(itemId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 100) return
+  if (!/^[0-9a-f-]{36}$/i.test(itemId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+    return { kind: 'error', message: 'Choose a valid quantity.' }
+  }
   const session = await signedInClient()
-  if (!session) return
-  const { data: item } = await session.supabase.from('cart_items').select('id,cart_id,product_id').eq('id', itemId).maybeSingle()
-  if (!item) return
-  const { data: product } = await session.supabase.from('products').select('inventory_count,status').eq('id', item.product_id).maybeSingle()
-  if (!product || product.status !== 'active' || quantity > Math.min(product.inventory_count, 100)) return
-  await session.supabase.from('cart_items').update({ quantity, updated_at: new Date().toISOString() }).eq('id', itemId)
+  if (!session) return { kind: 'error', message: 'Sign in to update your bag.' }
+  const { data: item, error: itemError } = await session.supabase.from('cart_items')
+    .select('id,product_id').eq('id', itemId).maybeSingle()
+  if (itemError) return { kind: 'error', message: 'We couldn’t load this bag item. Refresh and try again.' }
+  if (!item) return { kind: 'error', message: 'This item is no longer in your bag.' }
+  const { data: product, error: productError } = await session.supabase.from('products')
+    .select('inventory_count,status').eq('id', item.product_id).maybeSingle()
+  if (productError) return { kind: 'error', message: 'We couldn’t check current stock. Refresh and try again.' }
+  if (!product || product.status !== 'active') return { kind: 'error', message: 'This product is no longer available.' }
+  if (quantity > Math.min(product.inventory_count, 100)) {
+    return { kind: 'error', message: 'That quantity is above the available stock.' }
+  }
+  const { error: updateError } = await session.supabase.from('cart_items').update({
+    quantity,
+    updated_at: new Date().toISOString(),
+  }).eq('id', itemId)
+  if (updateError) return { kind: 'error', message: 'We couldn’t update this item. Refresh and try again.' }
   revalidatePath('/cart')
   revalidatePath('/checkout')
+  return { kind: 'success', message: 'Quantity updated.' }
 }
 
-export async function removeCartItemAction(formData: FormData) {
+export async function removeCartItemAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {
   const itemId = text(formData, 'item_id', 36)
-  if (!/^[0-9a-f-]{36}$/i.test(itemId)) return
+  if (!/^[0-9a-f-]{36}$/i.test(itemId)) return { kind: 'error', message: 'Choose a valid bag item.' }
   const session = await signedInClient()
-  if (!session) return
-  await session.supabase.from('cart_items').delete().eq('id', itemId)
+  if (!session) return { kind: 'error', message: 'Sign in to update your bag.' }
+  const { error } = await session.supabase.from('cart_items').delete().eq('id', itemId)
+  if (error) return { kind: 'error', message: 'We couldn’t remove this item. Refresh and try again.' }
   revalidatePath('/cart')
   revalidatePath('/checkout')
+  return { kind: 'success', message: 'Item removed from your bag.' }
 }
 
 export async function saveAddressAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {

@@ -18,7 +18,7 @@ export default async function AccountPage() {
 
   return <main className="account-shell">
     <header className="account-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><SignOutForm /></header>
-    <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> YOUR MARKETPLACE</p><h1>Your account.</h1><p className="auth-description">Signed in as <strong>{user.email}</strong></p></section>
+    <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> YOUR MARKETPLACE</p><h1>Your account.</h1><p className="auth-description">Signed in as <strong>{user.email}</strong></p><Link className="text-link" href="/account/orders">View order history <span aria-hidden="true">→</span></Link></section>
     {(profileError || sellerError || !profile) ? <p className="auth-message auth-message--error" role="alert">We couldn&apos;t load your account details. Refresh the page or sign in again.</p> : <>
       <div className="account-grid">
         <section className="account-panel"><p className="eyebrow">PROFILE</p><h2>About you</h2><ProfileForm displayName={profile.display_name} phone={profile.phone} /></section>

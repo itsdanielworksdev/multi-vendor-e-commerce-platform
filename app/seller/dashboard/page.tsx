@@ -27,7 +27,7 @@ export default async function SellerDashboardPage() {
   const dashboardError = productsResult.error || activeCountResult.error || lowStockResult.error || orderItemsResult.error
 
   return <main className="account-shell seller-dashboard-shell">
-    <header className="account-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><div className="seller-header-actions"><Link className="text-link" href="/account">Account</Link><SignOutForm /></div></header>
+    <header className="account-header"><Link className="wordmark" href="/"><span className="wordmark__mark">m.</span><span>marketplace</span></Link><div className="seller-header-actions"><Link className="text-link" href="/seller/orders">Orders</Link><Link className="text-link" href="/account">Account</Link><SignOutForm /></div></header>
     <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> SELLER WORKSPACE</p><h1>{seller.store_name}</h1><p className="auth-description">Your approved maker space, with a live view of your catalog and the work ahead.</p></section>
     {dashboardError ? <p className="auth-message auth-message--error" role="alert">We couldn&apos;t load your seller overview. Refresh the page to try again.</p> : <SellerDashboard
       sellerId={user.id}

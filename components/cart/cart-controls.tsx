@@ -14,7 +14,24 @@ export function AddToCartForm({ productId, inventory }: { productId: string; inv
 }
 
 export function CartItemControls({ itemId, quantity, inventory }: { itemId: string; quantity: number; inventory: number }) {
-  return <div className="cart-item-controls"><form action={updateCartItemAction}><input type="hidden" name="item_id" value={itemId} /><label className="sr-only" htmlFor={`quantity-${itemId}`}>Quantity</label><select id={`quantity-${itemId}`} name="quantity" defaultValue={quantity} onChange={(event) => event.currentTarget.form?.requestSubmit()}>{Array.from({ length: Math.min(inventory, 100) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></form><form action={removeCartItemAction}><input type="hidden" name="item_id" value={itemId} /><button className="cart-remove" type="submit">Remove</button></form></div>
+  const [updateState, updateAction, updatePending] = useActionState(updateCartItemAction, initialState)
+  const [removeState, removeAction, removePending] = useActionState(removeCartItemAction, initialState)
+  return <div className="cart-item-controls">
+    <form action={updateAction}>
+      <input type="hidden" name="item_id" value={itemId} />
+      <label className="sr-only" htmlFor={`quantity-${itemId}`}>Quantity</label>
+      <select id={`quantity-${itemId}`} name="quantity" defaultValue={quantity} disabled={updatePending}
+        onChange={(event) => event.currentTarget.form?.requestSubmit()}>
+        {Array.from({ length: Math.min(inventory, 100) }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+      </select>
+    </form>
+    <form action={removeAction}>
+      <input type="hidden" name="item_id" value={itemId} />
+      <button className="cart-remove" type="submit" disabled={removePending}>{removePending ? 'Removing…' : 'Remove'}</button>
+    </form>
+    {updateState.message && <p className={`auth-message auth-message--${updateState.kind}`} role={updateState.kind === 'error' ? 'alert' : 'status'}>{updateState.message}</p>}
+    {removeState.message && <p className={`auth-message auth-message--${removeState.kind}`} role={removeState.kind === 'error' ? 'alert' : 'status'}>{removeState.message}</p>}
+  </div>
 }
 
 type SavedAddress = { id: string; recipient_name: string; phone: string; address_line1: string; address_line2: string | null; city: string; region: string; postal_code: string; country: string; is_default: boolean }
