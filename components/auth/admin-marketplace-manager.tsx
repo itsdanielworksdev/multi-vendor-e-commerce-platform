@@ -7,7 +7,8 @@ import { formatMoney } from '@/lib/marketplace/money'
 
 type Category = { id: string; name: string; slug: string; description: string; position: number; is_active: boolean }
 type Product = { id: string; name: string; slug: string; seller_name: string; category_name: string; price: string; currency: string; inventory_count: number; status: 'draft' | 'active' | 'archived' }
-type Order = { id: string; buyer_id: string; status: string; currency: string; total: string; created_at: string }
+type Order = { id: string; buyer_id: string; status: string; currency: string; total: string; created_at: string; is_demo: boolean }
+type FulfillmentItem = { id: string; order_id: string; product_name: string; fulfillment_status: string; tracking_carrier: string | null; tracking_number: string | null }
 
 function CategoryCreateForm() {
   const [state, formAction, pending] = useActionState<AuthActionState, FormData>(createCategoryAction, {})
@@ -49,7 +50,10 @@ function ProductEditor({ product }: { product: Product }) {
   </form>
 }
 
-export function AdminMarketplaceManager({ categories, products, orders }: { categories: Category[]; products: Product[]; orders: Order[] }) {
+export function AdminMarketplaceManager({ categories, products, orders, fulfillmentItems }: { categories: Category[]; products: Product[]; orders: Order[]; fulfillmentItems: FulfillmentItem[] }) {
+  const fulfillmentByOrder = new Map<string, FulfillmentItem[]>()
+  for (const item of fulfillmentItems) fulfillmentByOrder.set(item.order_id, [...(fulfillmentByOrder.get(item.order_id) ?? []), item])
+
   return <div className="admin-console admin-marketplace-manager">
     <section className="account-panel" aria-labelledby="admin-categories-title">
       <p className="eyebrow">CATALOG STRUCTURE</p><h2 id="admin-categories-title">Categories</h2>
@@ -65,7 +69,7 @@ export function AdminMarketplaceManager({ categories, products, orders }: { cate
     <section className="account-panel" aria-labelledby="admin-orders-title">
       <p className="eyebrow">ORDER VISIBILITY</p><h2 id="admin-orders-title">Recent orders</h2>
       {orders.length ? <div className="admin-order-list">{orders.map((order) => <article className="admin-order-row" key={order.id}>
-        <div><strong>Order {order.id.slice(0, 8)}</strong><small>Buyer {order.buyer_id.slice(0, 8)} · {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(order.created_at))}</small></div>
+        <div><strong>Order {order.id.slice(0, 8)}{order.is_demo ? ' · Local demo' : ''}</strong><small>Buyer {order.buyer_id.slice(0, 8)} · {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(order.created_at))}</small>{(fulfillmentByOrder.get(order.id) ?? []).map((item) => <small key={item.id}>{item.product_name} · {item.fulfillment_status}{item.tracking_number ? ` · ${item.tracking_carrier}: ${item.tracking_number}` : ''}</small>)}</div>
         <div><span className="role-pill">{order.status}</span><strong>{formatMoney(order.total, order.currency)}</strong></div>
       </article>)}</div> : <p className="account-muted">No orders are recorded yet. Checkout and payment remain disabled until the Paystack stage is completed.</p>}
     </section>

@@ -8,31 +8,57 @@ import { compareDecimalAmounts, formatMoney } from '@/lib/marketplace/money'
 
 type Props = { products: CatalogProduct[]; categories: CatalogCategory[]; error?: boolean }
 const pageSize = 8
+const isValidPrice = (value: string) => /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)
 
 export function MarketplaceStorefront({ products, categories, error = false }: Props) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [sort, setSort] = useState('newest')
+  const [currencyFilter, setCurrencyFilter] = useState('all')
+  const [minimumPrice, setMinimumPrice] = useState('')
+  const [maximumPrice, setMaximumPrice] = useState('')
+  const [inStockOnly, setInStockOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const validMinimum = minimumPrice === '' || isValidPrice(minimumPrice)
+  const validMaximum = maximumPrice === '' || isValidPrice(maximumPrice)
+  const reversedPriceRange = currencyFilter !== 'all' && validMinimum && validMaximum && minimumPrice !== '' && maximumPrice !== '' && compareDecimalAmounts(minimumPrice, maximumPrice) > 0
+  const availableCurrencies = [...new Set(products.map((product) => product.currency))].sort()
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
     const result = products.filter((product) => {
       const matchesQuery = !normalizedQuery || `${product.name} ${product.seller?.store_name ?? ''} ${product.category?.name ?? ''} ${product.description}`.toLowerCase().includes(normalizedQuery)
-      return matchesQuery && (category === 'all' || product.category?.slug === category)
+      const matchesCategory = category === 'all' || product.category?.slug === category
+      const matchesCurrency = currencyFilter === 'all' || product.currency === currencyFilter
+      const matchesMinimum = currencyFilter === 'all' || minimumPrice === '' || !isValidPrice(minimumPrice) || compareDecimalAmounts(product.price, minimumPrice) >= 0
+      const matchesMaximum = currencyFilter === 'all' || maximumPrice === '' || !isValidPrice(maximumPrice) || compareDecimalAmounts(product.price, maximumPrice) <= 0
+      const matchesInventory = !inStockOnly || product.inventory_count - product.reserved_count > 0
+      return matchesQuery && matchesCategory && matchesCurrency && matchesMinimum && matchesMaximum && matchesInventory && !reversedPriceRange
     })
-    if (sort === 'price-low') result.sort((a, b) => compareDecimalAmounts(a.price, b.price))
-    if (sort === 'price-high') result.sort((a, b) => compareDecimalAmounts(b.price, a.price))
+    if (sort === 'price-low' || sort === 'price-high') {
+      const direction = sort === 'price-low' ? 1 : -1
+      result.sort((a, b) => (currencyFilter === 'all' ? a.currency.localeCompare(b.currency) : 0) || direction * compareDecimalAmounts(a.price, b.price))
+    }
     if (sort === 'newest') result.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
     return result
-  }, [products, query, category, sort])
+  }, [products, query, category, sort, currencyFilter, minimumPrice, maximumPrice, inStockOnly, reversedPriceRange])
 
   const pageCount = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
   const visibleProducts = filteredProducts.slice((page - 1) * pageSize, page * pageSize)
   const changeQuery = (value: string) => { setQuery(value); setPage(1) }
   const changeCategory = (value: string) => { setCategory(value); setPage(1) }
   const changeSort = (value: string) => { setSort(value); setPage(1) }
+  const clearFilters = () => {
+    setQuery('')
+    setCategory('all')
+    setCurrencyFilter('all')
+    setMinimumPrice('')
+    setMaximumPrice('')
+    setInStockOnly(false)
+    setPage(1)
+  }
 
   return (
     <main>
@@ -65,9 +91,14 @@ export function MarketplaceStorefront({ products, categories, error = false }: P
         <div className="catalog-toolbar">
           <label className="catalog-filter"><span>Category</span><select value={category} onChange={(event) => changeCategory(event.target.value)}><option value="all">All categories</option>{categories.map((item) => <option value={item.slug} key={item.id}>{item.name}</option>)}</select></label>
           <label className="catalog-filter"><span>Sort by</span><select value={sort} onChange={(event) => changeSort(event.target.value)}><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
+          <label className="catalog-filter"><span>Currency</span><select value={currencyFilter} onChange={(event) => { setCurrencyFilter(event.target.value); setPage(1) }}><option value="all">All currencies</option>{availableCurrencies.map((currency) => <option value={currency} key={currency}>{currency}</option>)}</select></label>
+          <label className="catalog-filter catalog-price-filter"><span>Minimum price</span><input type="number" min="0" step="0.01" inputMode="decimal" value={minimumPrice} disabled={currencyFilter === 'all'} aria-invalid={!validMinimum || reversedPriceRange} aria-describedby="catalog-price-note" onChange={(event) => { setMinimumPrice(event.target.value); setPage(1) }} /></label>
+          <label className="catalog-filter catalog-price-filter"><span>Maximum price</span><input type="number" min="0" step="0.01" inputMode="decimal" value={maximumPrice} disabled={currencyFilter === 'all'} aria-invalid={!validMaximum || reversedPriceRange} aria-describedby="catalog-price-note" onChange={(event) => { setMaximumPrice(event.target.value); setPage(1) }} /></label>
+          <label className="catalog-stock"><input type="checkbox" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); setPage(1) }} /> In stock only</label>
           <label className="catalog-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search catalog</span><input value={query} onChange={(event) => changeQuery(event.target.value)} placeholder="Search products and makers" /></label>
+          <p className="catalog-filter-note" id="catalog-price-note" role="status">{reversedPriceRange ? 'Minimum price must be less than or equal to maximum price.' : !validMinimum || !validMaximum ? 'Enter a valid amount with up to two decimal places.' : currencyFilter === 'all' ? 'Choose a currency to apply a price range.' : `Price range in ${currencyFilter}.`}</p>
         </div>
-        {error ? <div className="catalog-state" role="alert"><h3>We couldn’t load the collection.</h3><p>Please refresh in a moment to try again.</p></div> : visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product) => <article className="product-card" key={product.id}><a className="product-card__image" href={`/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.name}`}><Image src={product.image_url || '/placeholder.svg'} alt={product.name} fill sizes="(max-width: 620px) 45vw, (max-width: 1000px) 30vw, 23vw" /><span className="product-badge">INDEPENDENT MAKER</span></a><div className="product-details"><div><a className="product-name" href={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</a><p>{product.seller?.store_name ?? 'Independent maker'}</p></div><span className="product-price">{formatMoney(product.price, product.currency)}</span></div></article>)}</div> : <div className="empty-search"><Search size={24} /><p>{error ? 'The collection is unavailable.' : products.length ? 'No finds match those filters.' : 'The collection is being curated.'}</p>{(query || category !== 'all') && <button onClick={() => { changeQuery(''); changeCategory('all') }}>Clear filters</button>}</div>}
+        {error ? <div className="catalog-state" role="alert"><h3>We couldn’t load the collection.</h3><p>Please refresh in a moment to try again.</p></div> : visibleProducts.length ? <div className="product-grid">{visibleProducts.map((product) => <article className="product-card" key={product.id}><a className="product-card__image" href={`/products/${encodeURIComponent(product.slug)}`} aria-label={`View ${product.name}`}><Image src={product.image_url || '/placeholder.svg'} alt={product.name} fill sizes="(max-width: 620px) 45vw, (max-width: 1000px) 30vw, 23vw" /><span className="product-badge">INDEPENDENT MAKER</span></a><div className="product-details"><div><a className="product-name" href={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</a><p>{product.seller?.store_name ?? 'Independent maker'}</p></div><span className="product-price">{formatMoney(product.price, product.currency)}</span></div></article>)}</div> : <div className="empty-search"><Search size={24} /><p>{error ? 'The collection is unavailable.' : products.length ? 'No finds match those filters.' : 'The collection is being curated.'}</p>{(query || category !== 'all' || currencyFilter !== 'all' || minimumPrice || maximumPrice || inStockOnly) && <button onClick={clearFilters}>Clear filters</button>}</div>}
         {!error && pageCount > 1 && <nav className="pagination" aria-label="Catalog pages"><button onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1}>Previous</button><span>Page {page} of {pageCount}</span><button onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page === pageCount}>Next</button></nav>}
       </section>
 

@@ -189,6 +189,7 @@ if (cartItem.error) throw cartItem.error
 const order = await supabase.from('orders').upsert({
   id: '30000000-0000-4000-8000-000000000001',
   buyer_id: customerId,
+  is_demo: false,
   status: 'cancelled',
   currency: 'USD',
   subtotal: 54.5,
@@ -219,7 +220,43 @@ for (const item of orderItems) {
   if (result.error) throw result.error
 }
 
-console.log('Disposable local Supabase fixtures seeded. Seller stores: 2 approved; seller applicant: 1 pending. Categories: 3; products: 6; addresses: 2; sample history: 1 cancelled multi-seller order with 2 items.')
+const demoOrder = await supabase.from('orders').upsert({
+  id: '30000000-0000-4000-8000-000000000002',
+  buyer_id: customerId,
+  is_demo: true,
+  status: 'pending',
+  currency: 'USD',
+  subtotal: 54.5,
+  shipping_total: 0,
+  total: 54.5,
+  shipping_name: 'Local Test Customer',
+  shipping_address: {
+    phone: '+1 555 0100', address_line1: '10 Local Test Street', address_line2: null,
+    city: 'Testville', region: 'CA', postal_code: '90000', country: 'US',
+  },
+}, { onConflict: 'id' })
+if (demoOrder.error) throw demoOrder.error
+
+const demoOrderItems = [
+  {
+    id: '40000000-0000-4000-8000-000000000003', order_id: '30000000-0000-4000-8000-000000000002',
+    product_id: inventoryProduct.data.id, seller_id: sellerId,
+    product_name: 'Local Inventory Test Item', quantity: 1, unit_price: 12.5, currency: 'USD',
+    fulfillment_status: 'processing', tracking_carrier: null, tracking_number: null, shipped_at: null, delivered_at: null,
+  },
+  {
+    id: '40000000-0000-4000-8000-000000000004', order_id: '30000000-0000-4000-8000-000000000002',
+    product_id: peerOrderProduct.data.id, seller_id: peerSellerId,
+    product_name: 'Local Peer Order Sample', quantity: 1, unit_price: 42, currency: 'USD',
+    fulfillment_status: 'processing', tracking_carrier: null, tracking_number: null, shipped_at: null, delivered_at: null,
+  },
+]
+for (const item of demoOrderItems) {
+  const result = await supabase.from('order_items').upsert(item, { onConflict: 'id' })
+  if (result.error) throw result.error
+}
+
+console.log('Disposable local Supabase fixtures seeded. Seller stores: 2 approved; seller applicant: 1 pending. Categories: 3; products: 6; addresses: 2; order history: 1 cancelled order and 1 clearly labeled unpaid demo fulfillment order.')
 console.log('\nLocal-only account credentials (shared password):')
 for (const account of accounts) {
   const roleLabel = account.sellerStatus === 'pending' ? 'customer / pending seller application' : account.role

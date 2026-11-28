@@ -12,20 +12,34 @@ export type CatalogProduct = {
   price: string
   currency: string
   inventory_count: number
+  reserved_count: number
   image_url: string | null
   created_at: string
   category: CatalogCategory | null
   seller: PublicSeller | null
 }
 
-const productFields = 'id,seller_id,category_id,name,slug,description,price,currency,inventory_count,image_url,created_at'
+type CatalogProductRecord = Omit<CatalogProduct, 'category' | 'seller' | 'reserved_count'> & { reserved_count?: number }
+
+const productFields = 'id,seller_id,category_id,name,slug,description,price,currency,inventory_count,reserved_count,image_url,created_at'
+const legacyProductFields = 'id,seller_id,category_id,name,slug,description,price,currency,inventory_count,image_url,created_at'
 
 export async function getPublicCatalog() {
   const supabase = await createClient()
-  const [{ data: products, error: productsError }, { data: categories, error: categoriesError }] = await Promise.all([
+  const [productQuery, categoriesQuery] = await Promise.all([
     supabase.from('products').select(productFields).eq('status', 'active').order('created_at', { ascending: false }),
     supabase.from('categories').select('id,name,slug').eq('is_active', true).order('position', { ascending: true }),
   ])
+  let productData = productQuery.data as CatalogProductRecord[] | null
+  let productsError = productQuery.error
+  const { data: categories, error: categoriesError } = categoriesQuery
+
+  if (productsError?.code === '42703') {
+    const legacyProducts = await supabase.from('products').select(legacyProductFields).eq('status', 'active').order('created_at', { ascending: false })
+    productData = legacyProducts.data
+    productsError = legacyProducts.error
+  }
+  const products = (productData ?? []).map((product) => ({ ...product, reserved_count: product.reserved_count ?? 0 }))
 
   if (productsError || categoriesError) {
     console.error('[catalog] Public catalog query failed:', productsError?.code ?? categoriesError?.code ?? 'unknown')
@@ -61,18 +75,27 @@ export async function getPublicCatalog() {
 
 export async function getPublicProduct(slug: string) {
   const supabase = await createClient()
-  const { data: product, error } = await supabase
+  const productQuery = await supabase
     .from('products')
     .select(productFields)
     .eq('slug', slug)
     .eq('status', 'active')
     .maybeSingle()
+  let product = productQuery.data as CatalogProductRecord | null
+  let error = productQuery.error
+
+  if (error?.code === '42703') {
+    const legacyProduct = await supabase.from('products').select(legacyProductFields).eq('slug', slug).eq('status', 'active').maybeSingle()
+    product = legacyProduct.data
+    error = legacyProduct.error
+  }
 
   if (error) {
     console.error('[catalog] Product query failed:', error.code ?? 'unknown')
     return null
   }
   if (!product) return null
+  product = { ...product, reserved_count: product.reserved_count ?? 0 }
 
   const [{ data: category }, { data: sellers }] = await Promise.all([
     supabase.from('categories').select('id,name,slug').eq('id', product.category_id).eq('is_active', true).maybeSingle(),

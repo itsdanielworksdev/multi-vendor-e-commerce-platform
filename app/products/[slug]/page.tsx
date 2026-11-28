@@ -10,6 +10,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params
   const product = await getPublicProduct(slug)
   if (!product) notFound()
+  const availableInventory = Math.max(0, product.inventory_count - product.reserved_count)
 
   return (
     <main className="product-page">
@@ -25,8 +26,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <p className="product-detail-price">{formatMoney(product.price, product.currency)}</p>
             <div className="product-detail-rule" />
             <p className="product-detail-description">{product.description || 'A considered piece from an independent maker, made with care and chosen to stay.'}</p>
-            <p className={`stock-note ${product.inventory_count > 0 ? '' : 'stock-note--out'}`}>{product.inventory_count > 0 ? `${product.inventory_count} available` : 'Currently unavailable'}</p>
-            <AddToCartForm productId={product.id} inventory={product.inventory_count} />
+            <p className={`stock-note ${availableInventory > 0 ? '' : 'stock-note--out'}`}>{availableInventory > 0 ? `${availableInventory} available` : 'Currently unavailable'}</p>
+            <AddToCartForm productId={product.id} inventory={availableInventory} />
             {product.seller?.biography && <div className="seller-story"><p className="eyebrow">A note from the maker</p><p>{product.seller.biography}</p></div>}
           </article>
         </div>

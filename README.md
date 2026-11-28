@@ -4,7 +4,7 @@
 
 MarketPlace is a full-stack multi-vendor marketplace in active development. Customers can discover products, manage a persistent shopping bag, save delivery addresses, and review order history. Approved sellers can manage listings and inventory, while administrators can review seller applications and manage the marketplace catalog.
 
-> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and order-history screens are implemented. NGN is the approved currency for new listings; existing USD products and historical order snapshots are preserved. Authenticated workflows and local database validation have not yet been completed. Test-mode Paystack server code is present, but checkout remains disabled until the local database migrations and security suite are validated.
+> **Current release scope:** product discovery, Supabase authentication, customer profiles, shopping bags, saved addresses, seller product management, category and product administration, and a payment-free local demo fulfillment flow are implemented. NGN is the approved currency for new listings; existing USD products and historical order snapshots are preserved. Checkout remains disabled. Demo delivery updates are isolated from payment state and are never presented as paid orders.
 
 ## Contents
 
@@ -25,7 +25,7 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 ### Public marketplace
 
 - Responsive storefront and product discovery.
-- Category browsing, text search, and sorting.
+- Category browsing, text search, currency-aware price range, in-stock filtering, and sorting.
 - Product detail pages and public pages for approved sellers.
 - Public seller catalogs with pagination.
 
@@ -43,8 +43,9 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 - Role-protected seller overview with store details, catalog counts, and low-stock visibility.
 - Product creation, editing, draft/publish/archive controls, and inventory quantity management. Sellers can confirm an archive action to hide a listing without deleting it; archived products and their historical order references remain in the database. Hard deletion is intentionally not exposed.
 - Public seller storefronts for approved sellers with active products.
+- Seller-scoped queue for local demo order items, with forward-only processing → shipped → delivered updates and required demo carrier/reference details.
 
-Image uploads, order fulfillment, and seller analytics are not implemented. Product records currently store an `image_url`; the application does not provide an upload workflow.
+Real-order fulfillment, shipping-provider integrations, image uploads, and seller analytics remain out of scope. Product records currently store an `image_url`; the application does not provide an upload workflow.
 
 ### Administrators
 
@@ -52,7 +53,7 @@ Image uploads, order fulfillment, and seller analytics are not implemented. Prod
 - View recent profiles and seller applications.
 - Change account roles and approve or reject seller applications through permission-checked database functions.
 
-The console can create and hide categories, moderate product visibility and inventory, and review the latest orders. Order fulfillment actions and marketplace analytics are not implemented.
+The console can create and hide categories, moderate product visibility and inventory, and review recent orders alongside demo fulfillment states and tracking references. Admin order oversight is read-only; marketplace analytics are not implemented.
 
 ### Payments
 
@@ -85,7 +86,7 @@ Primary route areas:
 - `/auth/*` — registration, sign-in, and password recovery
 - `/account` and `/account/orders` — customer profile, seller application status, and order history
 - `/cart` and `/checkout` — shopping bag and delivery-address flow; payment is intentionally disabled
-- `/seller/dashboard` and `/seller/products` — approved seller overview and catalog inventory
+- `/seller/dashboard`, `/seller/orders`, and `/seller/products` — approved seller overview, local demo fulfillment queue, and catalog inventory
 - `/seller/products/new` and `/seller/products/[productId]/edit` — seller product creation and editing
 - `/admin` — administrator access, seller review, catalog controls, and recent-order visibility
 
@@ -97,7 +98,7 @@ The SQL migrations in `supabase/migrations/` are the source of truth for the cur
 
 - Profiles and seller profiles.
 - Categories and products.
-- Orders and order items (the customer order-history and admin order-visibility pages are available; new order creation and fulfillment actions are paused).
+- Orders and order items (migration `202611270011_demo_order_fulfillment.sql` adds a separate demo marker, item-level fulfillment timeline, tracking fields, seller-scoped RPCs, and update restrictions; it never changes payment state or enables checkout).
 - Paystack payment attempts and webhook receipts (migration `202611270007_paystack_payment_attempts.sql`; buyers can read only their own attempt status, while server-only routines record outcomes and settle inventory atomically).
 - NGN defaults for new listings, immutable product currency, and order-item/order total currency snapshots (migration `202611270008_ngn_pricing_snapshots.sql`); existing USD product prices are not converted or relabeled.
 - Customer shopping bags and bag items.
@@ -105,14 +106,14 @@ The SQL migrations in `supabase/migrations/` are the source of truth for the cur
 
 Refund processing, reviews, notifications, seller-order records, product-image records, and inventory-movement records are not part of the current migrations.
 
-The local-only seed script provisions disposable test accounts and product fixtures for database validation; it is not a production catalog bootstrap. Local Supabase development is configured in `supabase/config.toml`. Bootstrap the first administrator in a hosted environment only through a separately reviewed trusted database workflow; approved sellers can then create and publish products through the application.
+The local-only seed script provisions disposable test accounts, product fixtures, one cancelled history-only order, and one explicitly labeled unpaid demo fulfillment order shared across two sellers; it is not a production catalog bootstrap. Local Supabase development is configured in `supabase/config.toml`. Bootstrap the first administrator in a hosted environment only through a separately reviewed trusted database workflow; approved sellers can then create and publish products through the application.
 
 ## Security
 
 - Supabase Auth sessions are read and refreshed through the server-side Supabase client and the application proxy.
 - Database tables use RLS policies for user-, seller-, and administrator-scoped access.
 - Role changes and seller-application reviews are enforced by database functions that perform their own administrator checks.
-- Server Actions validate submitted values and verify the current user and seller/admin role before changing marketplace records.
+- Server Actions validate submitted values and verify the current user and seller/admin role before changing marketplace records. Fulfillment updates use a narrowly scoped database function that verifies approved seller ownership, demo-order status, required tracking, and forward-only transitions; direct authenticated order-item updates are revoked.
 - Seller listing writes are scoped to the authenticated seller in Server Actions. Migration `202611270005_seller_archive_rls.sql` also limits seller product updates to approved seller accounts; apply it before relying on the stricter database policy.
 - Product removal is a confirmed archive operation, not a hard delete, so existing order-item snapshots and product references are preserved.
 - Inventory and price inputs are validated on the server; no client-submitted total is used to place an order.
@@ -144,7 +145,7 @@ Use the isolated local Supabase workflow in [local database validation](#validat
 
 ### Local test accounts
 
-The local-only seed command provisions a Customer, a second Customer with a pending seller application, two approved Sellers with store profiles, and an Admin. It also seeds three categories, six products (including draft, active, legacy USD, varied NGN prices, and varied stock), two Customer delivery addresses, a cart, and one cancelled sample order with an immutable order-item snapshot. The cancelled order is history-only; it does not represent a successful payment or fulfill inventory. The script prints every local account email, role, and shared password. All records and credentials are disposable local fixtures; never create or promote an administrator in either hosted project as part of local validation.
+The local-only seed command provisions a Customer, a second Customer with a pending seller application, two approved Sellers with store profiles, and an Admin. It also seeds three categories, six products (including draft, active, legacy USD, varied NGN prices, and varied stock), two Customer delivery addresses, a cart, one cancelled history-only order, and one clearly labeled pending-payment demo order with two seller-owned items in processing. The cancelled order is history-only; it does not represent a successful payment or fulfill inventory. The script prints every local account email, role, and shared password. All records and credentials are disposable local fixtures; never create or promote an administrator in either hosted project as part of local validation.
 
 ### Authenticated workflow test plan
 
@@ -156,20 +157,20 @@ Run the workflow manually against the app using only the local stack and the cre
 - Open a product detail page and confirm its seller, price, currency, and available stock are consistent with the catalog.
 - Add and remove products in the cart, update quantities, and confirm stock limits. Do not continue into a payment or checkout flow: checkout remains disabled.
 - View both seeded addresses, add/edit/remove an address, and verify the default address behavior.
-- View account order history and confirm the seeded cancelled order and item snapshot appear; verify another customer cannot view it.
+- View account order history. The cancelled legacy fixture stays history-only; the separate local demo order shows a pending payment state plus seller-reported delivery progress. Verify another customer cannot view either order.
 
 **Seller**
 - Sign in as each approved Seller and view the seller dashboard; verify each can see only their own products and seller order items.
 - Create a local NGN product, edit its details, archive it, and restore it; verify product ownership and that customers cannot see drafts/archived listings.
 - Change inventory and confirm the saved count and availability update. Do not change currency on an existing listing.
-- Confirm the seller dashboard order-item count reflects only that seller’s rows in the sample order. The app does not currently provide seller order-list management or fulfillment actions; do not simulate paid fulfillment or payouts.
+- Open `/seller/orders` and confirm each Seller sees only its own line item from the local demo order. Add a demo carrier and reference, mark the item shipped, then delivered; check that the Customer timeline updates and payment remains pending. The workflow cannot mark an order paid and does not represent actual carrier events.
 
 **Admin**
 - Sign in and view the admin dashboard; confirm both customer and seller records are visible.
 - Create/edit/deactivate a category, then restore the fixture category after testing.
 - Review the pending seller application and verify approval changes its profile role/status; use the pending test account for this, not a hosted record.
 - Review product drafts and active products, make a moderation change, and restore fixture values afterward.
-- Review relevant platform records such as recent orders and seller profiles. Do not invent commission/payout values or treat the cancelled sample order as paid.
+- Review recent orders in the admin console and confirm the demo marker, per-item fulfillment status, and tracking reference are visible. Do not invent commission/payout values or treat either sample order as paid.
 
 ### Local demo reset and seed commands
 
@@ -368,11 +369,11 @@ Status reflects the code currently present in the repository. A checked stage is
 - [x] **Stage 5 — Seller registration and dashboard** — Seller applications, reviews, seller workspace, and catalog management are implemented; authenticated use has not been end-to-end tested.
 - [ ] **Stage 6 — Product management and inventory** — Sellers can create, edit, publish, archive, and update listing stock. Archiving is reversible and preserves order history; hard deletion is intentionally unavailable. Migration `202611270006_inventory_reservations.sql` and local Supabase tests implement time-limited reservations and guarded atomic stock updates; the database-backed suite has not yet been run.
 - [ ] **Stage 7 — Paystack payment integration** — Test-mode server routes, signature verification, attempt storage, and settlement routines are in place but gated off pending local database validation. NGN pricing is implemented for new listings; existing USD records remain unchanged and checkout does not place orders or charge customers.
-- [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, and recent-order visibility are implemented; authenticated admin workflows are not yet verified. Fulfillment actions remain pending checkout.
+- [x] **Stage 8 — Full admin dashboard** — Role and seller review, category controls, product moderation, inventory management, recent-order visibility, and read-only local demo fulfillment oversight are implemented; authenticated admin workflows are not yet verified. Demo fulfillment never changes payment state.
 - [ ] **Stage 9 — Automated testing and security review** — The unit suite and TypeScript check pass. Local Supabase payment/reservation and Customer/Seller/Admin RLS tests are prepared, but could not be run in this sandbox because Docker is unavailable; reservation concurrency/expiry and database-backed authorization remain unverified. Seed fixtures and a separate local app environment are prepared. No hosted project was modified, no staging project was created, and no charges were incurred.
 - [ ] **Stage 10 — Production deployment and portfolio documentation** — A Vercel Production deployment is Ready and follows `main`, but draft PR #3 is not merged and its changes are not live in production. Payment integration and production workflow validation remain pending.
 
-Remaining work includes running the local Supabase reservation/payment and Customer/Seller/Admin RLS suite on a machine with Docker, reviewing the read-only existing-product currency audit before any controlled repricing/import, authenticated browser workflows, product-image uploads, order fulfillment, seller analytics, and confirming the merged revision's production deployment. Seller commissions and payouts remain undefined and unavailable. Do not use either existing Supabase project as staging or apply hosted migrations without explicit approval.
+Remaining work includes running the local Supabase reservation/payment/fulfillment and Customer/Seller/Admin RLS suite on a machine with Docker, reviewing the read-only existing-product currency audit before any controlled repricing/import, authenticated browser workflows, product-image uploads, real shipping-provider integrations, seller analytics, and confirming the merged revision's production deployment. Seller commissions and payouts remain undefined and unavailable. Do not use either existing Supabase project as staging or apply hosted migrations without explicit approval.
 
 ## License
 

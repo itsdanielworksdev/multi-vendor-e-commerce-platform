@@ -25,10 +25,14 @@ export default async function AdminPage() {
     supabase.from('seller_profiles').select('id, store_name, biography, status').order('created_at', { ascending: false }).limit(100),
     supabase.from('categories').select('id,name,slug,description,position,is_active').order('position', { ascending: true }).limit(200),
     supabase.from('products').select('id,seller_id,category_id,name,slug,price,currency,inventory_count,status').order('created_at', { ascending: false }).limit(100),
-    supabase.from('orders').select('id,buyer_id,status,currency,total,created_at').order('created_at', { ascending: false }).limit(25),
+    supabase.from('orders').select('id,buyer_id,status,currency,total,created_at,is_demo').order('created_at', { ascending: false }).limit(25),
   ])
+  const orderIds = (orders ?? []).map((order) => order.id)
+  const { data: fulfillmentItems, error: fulfillmentError } = orderIds.length
+    ? await supabase.from('order_items').select('id,order_id,product_name,fulfillment_status,tracking_carrier,tracking_number').in('order_id', orderIds)
+    : { data: [], error: null }
 
-  const loadError = profilesError || sellersError || categoriesError || productsError || ordersError
+  const loadError = profilesError || sellersError || categoriesError || productsError || ordersError || fulfillmentError
   const sellerNames = new Map((sellers ?? []).map((seller) => [seller.id, seller.store_name]))
   const categoryNames = new Map((categories ?? []).map((category) => [category.id, category.name]))
   const managedProducts = (products ?? []).map((product) => ({
@@ -43,7 +47,7 @@ export default async function AdminPage() {
     <section className="account-intro"><p className="eyebrow"><span className="eyebrow-dot" /> ADMINISTRATION</p><h1>Marketplace access.</h1><p className="auth-description">Review seller access, manage catalog visibility and stock, and monitor recent orders.</p></section>
     {loadError ? <p className="auth-message auth-message--error" role="alert">The admin data could not be loaded.</p> : <>
       <AdminConsole profiles={profiles ?? []} sellers={sellers ?? []} />
-      <AdminMarketplaceManager categories={categories ?? []} products={managedProducts} orders={(orders ?? []).map((order) => ({ ...order, total: String(order.total) }))} />
+      <AdminMarketplaceManager categories={categories ?? []} products={managedProducts} orders={(orders ?? []).map((order) => ({ ...order, total: String(order.total) }))} fulfillmentItems={fulfillmentItems ?? []} />
     </>}
   </main>
 }

@@ -26,7 +26,7 @@ const emails = {
 
 let clients: Record<keyof typeof emails, SupabaseClient>
 let userIds: Record<keyof typeof emails, string>
-let productIds: { inventory: string; peerDraft: string }
+let productIds: { inventory: string; peerDraft: string; peerOrder: string }
 
 async function resetFixtureState() {
   const fixtureUsers = [userIds.customer, userIds.customerTwo, userIds.seller, userIds.sellerPeer, userIds.admin]
@@ -65,6 +65,26 @@ async function resetFixtureState() {
 
   const failed = results.find((result) => result.error)
   if (failed?.error) throw failed.error
+
+  const demoOrder = await fixtureClient.from('orders').upsert({
+    id: '30000000-0000-4000-8000-000000000002',
+    buyer_id: userIds.customer,
+    is_demo: true,
+    status: 'pending',
+    currency: 'USD',
+    subtotal: 54.5,
+    shipping_total: 0,
+    total: 54.5,
+    shipping_name: 'Local Test Customer',
+    shipping_address: { address_line1: '10 Local Test Street', city: 'Testville', region: 'CA', postal_code: '90000', country: 'US' },
+  }, { onConflict: 'id' })
+  if (demoOrder.error) throw demoOrder.error
+
+  const demoItems = await fixtureClient.from('order_items').upsert([
+    { id: '40000000-0000-4000-8000-000000000003', order_id: '30000000-0000-4000-8000-000000000002', product_id: productIds.inventory, seller_id: userIds.seller, product_name: 'Local Inventory Test Item', quantity: 1, unit_price: 12.5, currency: 'USD', fulfillment_status: 'processing', tracking_carrier: null, tracking_number: null, shipped_at: null, delivered_at: null },
+    { id: '40000000-0000-4000-8000-000000000004', order_id: '30000000-0000-4000-8000-000000000002', product_id: productIds.peerOrder, seller_id: userIds.sellerPeer, product_name: 'Local Peer Order Sample', quantity: 1, unit_price: 42, currency: 'USD', fulfillment_status: 'processing', tracking_carrier: null, tracking_number: null, shipped_at: null, delivered_at: null },
+  ], { onConflict: 'id' })
+  if (demoItems.error) throw demoItems.error
 }
 
 async function addTestAddress(client: SupabaseClient, userId: string) {
@@ -154,13 +174,15 @@ beforeAll(async () => {
   clients = Object.fromEntries(entries.map(([key, value]) => [key, value.client])) as typeof clients
   userIds = Object.fromEntries(entries.map(([key, value]) => [key, value.userId])) as typeof userIds
 
-  const [inventory, peerDraft] = await Promise.all([
+  const [inventory, peerDraft, peerOrder] = await Promise.all([
     clients.customer.from('products').select('id').eq('slug', productSlug).single(),
     clients.admin.from('products').select('id').eq('slug', 'local-draft-permission-fixture').single(),
+    clients.admin.from('products').select('id').eq('slug', 'local-peer-order-sample').single(),
   ])
   if (inventory.error) throw inventory.error
   if (peerDraft.error) throw peerDraft.error
-  productIds = { inventory: inventory.data.id, peerDraft: peerDraft.data.id }
+  if (peerOrder.error) throw peerOrder.error
+  productIds = { inventory: inventory.data.id, peerDraft: peerDraft.data.id, peerOrder: peerOrder.data.id }
   await resetFixtureState()
 })
 
@@ -345,6 +367,72 @@ describe('local currency defaults and historical snapshots', () => {
     expect(changedOrder.error).not.toBeNull()
     expect(changedQuantity.error).not.toBeNull()
     expect(changedUnitPrice.error).not.toBeNull()
+  })
+})
+
+describe('payment-free demo fulfillment security', () => {
+  it('isolates seller queues, requires tracking, and advances only fulfillment state', async () => {
+    const sellerItemId = '40000000-0000-4000-8000-000000000003'
+    const peerItemId = '40000000-0000-4000-8000-000000000004'
+    const orderId = '30000000-0000-4000-8000-000000000002'
+
+    const [sellerQueue, peerQueue, buyerQueue] = await Promise.all([
+      clients.seller.rpc('get_seller_demo_order_items'),
+      clients.sellerPeer.rpc('get_seller_demo_order_items'),
+      clients.customer.rpc('get_seller_demo_order_items'),
+    ])
+    expect(sellerQueue.error).toBeNull()
+    expect(peerQueue.error).toBeNull()
+    expect(sellerQueue.data?.map((item: { order_item_id: string }) => item.order_item_id)).toEqual([sellerItemId])
+    expect(peerQueue.data?.map((item: { order_item_id: string }) => item.order_item_id)).toEqual([peerItemId])
+    expect(buyerQueue.error).not.toBeNull()
+
+    const [buyerMutation, peerMutation, missingTracking] = await Promise.all([
+      clients.customer.rpc('advance_demo_order_fulfillment', { p_order_item_id: sellerItemId, p_next_status: 'shipped', p_tracking_carrier: 'Demo Post', p_tracking_number: 'LOCAL-123' }),
+      clients.sellerPeer.rpc('advance_demo_order_fulfillment', { p_order_item_id: sellerItemId, p_next_status: 'shipped', p_tracking_carrier: 'Demo Post', p_tracking_number: 'LOCAL-123' }),
+      clients.seller.rpc('advance_demo_order_fulfillment', { p_order_item_id: sellerItemId, p_next_status: 'shipped', p_tracking_carrier: null, p_tracking_number: null }),
+    ])
+    expect(buyerMutation.error).not.toBeNull()
+    const directMutation = await clients.seller.from('order_items').update({ fulfillment_status: 'delivered', delivered_at: new Date().toISOString() }).eq('id', sellerItemId)
+    expect(buyerMutation.error).not.toBeNull()
+    expect(peerMutation.error).not.toBeNull()
+    expect(missingTracking.error).not.toBeNull()
+    expect(directMutation.error).not.toBeNull()
+
+    const shipped = await clients.seller.rpc('advance_demo_order_fulfillment', {
+      p_order_item_id: sellerItemId, p_next_status: 'shipped', p_tracking_carrier: 'Demo Post', p_tracking_number: 'LOCAL-123',
+    })
+    expect(shipped.error).toBeNull()
+    const [buyerItem, order] = await Promise.all([
+      clients.customer.from('order_items').select('fulfillment_status,tracking_carrier,tracking_number').eq('id', sellerItemId).single(),
+      clients.customer.from('orders').select('status,is_demo').eq('id', orderId).single(),
+    ])
+    const [otherBuyerItem, otherBuyerOrder] = await Promise.all([
+      clients.customerTwo.from('order_items').select('id').eq('id', sellerItemId).maybeSingle(),
+      clients.customerTwo.from('orders').select('id').eq('id', orderId).maybeSingle(),
+    ])
+    expect(buyerItem.data).toMatchObject({ fulfillment_status: 'shipped', tracking_carrier: 'Demo Post', tracking_number: 'LOCAL-123' })
+    expect(order.data).toMatchObject({ status: 'pending', is_demo: true })
+    expect(otherBuyerItem.data).toBeNull()
+    expect(otherBuyerOrder.data).toBeNull()
+
+    const delivered = await clients.seller.rpc('advance_demo_order_fulfillment', { p_order_item_id: sellerItemId, p_next_status: 'delivered' })
+    expect(delivered.error).toBeNull()
+    const itemAfterDelivery = await clients.customer.from('order_items').select('fulfillment_status,delivered_at').eq('id', sellerItemId).single()
+    expect(itemAfterDelivery.data?.fulfillment_status).toBe('delivered')
+    expect(itemAfterDelivery.data?.delivered_at).not.toBeNull()
+
+    const addressId = await addTestAddress(clients.customer, userIds.customer)
+    const added = await clients.customer.rpc('add_cart_item', { p_product_id: productIds.inventory, p_quantity: 1 })
+    expect(added.error).toBeNull()
+    const reserved = await reserveCart(clients.customer, addressId, crypto.randomUUID())
+    if (reserved.error) throw reserved.error
+    const liveItem = await fixtureClient.from('order_items').select('id').eq('order_id', reserved.data).single()
+    if (liveItem.error) throw liveItem.error
+    const liveOrderMutation = await clients.seller.rpc('advance_demo_order_fulfillment', {
+      p_order_item_id: liveItem.data.id, p_next_status: 'shipped', p_tracking_carrier: 'Demo Post', p_tracking_number: 'LOCAL-456',
+    })
+    expect(liveOrderMutation.error).not.toBeNull()
   })
 })
 
