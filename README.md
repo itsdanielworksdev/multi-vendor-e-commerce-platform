@@ -29,6 +29,13 @@ MarketPlace is a full-stack multi-vendor marketplace in active development. Cust
 - Product detail pages and public pages for approved sellers.
 - Public seller catalogs with pagination.
 
+### Recruiter preview demo
+
+- Set `MARKETPLACE_DEMO_MODE=true` only in local development or a Vercel Preview environment to use the fictional static catalog. The demo consists of local image assets, NGN product fixtures, fictional storefronts, and sample customer/seller order journeys; it does not query or seed Supabase.
+- Production is fail-closed: `VERCEL_ENV=production` always disables demo mode, and `NODE_ENV=production` without an explicit non-production Vercel environment also disables it.
+- `/demo/orders` demonstrates sample customer timelines and seller fulfillment. Its buttons update in-memory browser state only; they do not call Server Actions, write orders, alter inventory, or process payment. This is separate from the authenticated `/seller/orders` workflow used with local Supabase fixtures.
+- Demo products cannot be added to the real cart. Checkout and payment processing remain disabled.
+
 ### Customers
 
 - Email and password registration, sign-in, sign-out, and password recovery through Supabase Auth.
@@ -82,11 +89,12 @@ Primary route areas:
 
 - `/` — public marketplace
 - `/products/[slug]` — product details
-- `/stores/[sellerId]` — public seller storefront
+- `/stores/[sellerId]` — public seller storefront (demo slugs resolve only to static fixtures while demo mode is enabled)
+- `/demo/orders` — static, non-persistent customer and seller fulfillment walkthrough (demo mode only)
 - `/auth/*` — registration, sign-in, and password recovery
 - `/account` and `/account/orders` — customer profile, seller application status, and order history
 - `/cart` and `/checkout` — shopping bag and delivery-address flow; payment is intentionally disabled
-- `/seller/dashboard`, `/seller/orders`, and `/seller/products` — approved seller overview, local demo fulfillment queue, and catalog inventory
+- `/seller/dashboard`, `/seller/orders`, and `/seller/products` — authenticated seller overview, Supabase-backed local fixture queue, and catalog inventory
 - `/seller/products/new` and `/seller/products/[productId]/edit` — seller product creation and editing
 - `/admin` — administrator access, seller review, catalog controls, and recent-order visibility
 
@@ -212,6 +220,8 @@ PAYSTACK_WEBHOOK_SECRET=
 PAYSTACK_NGN_PRICING_APPROVED=false
 PAYSTACK_ALLOW_LEGACY_WEBHOOK_SIGNATURE=false
 ```
+
+To preview the fictional static marketplace without Supabase seed data, set `MARKETPLACE_DEMO_MODE=true` in local `.env.local` or a Vercel Preview environment only. Never set it for Production; production environments ignore the flag and use the real Supabase catalog path. The separate `/demo/orders` fulfillment buttons only change temporary browser state.
 
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are required for Supabase access. Existing projects using the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` are also supported.
 - `KV_REST_API_URL` and `KV_REST_API_TOKEN` are required for authentication rate limiting. Sign-in, registration, and password recovery return a temporary-unavailable response if the rate limiter cannot be reached or configured.

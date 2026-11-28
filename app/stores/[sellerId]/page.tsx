@@ -2,6 +2,8 @@ import { notFound, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
 import { SellerStoreError, SellerStorefront } from '@/components/seller/seller-storefront'
+import { getDemoProductsBySeller, getDemoSellerBySlug } from '@/lib/marketplace/demo-fixtures'
+import { marketplaceDemoEnabled } from '@/lib/marketplace/demo-mode'
 
 type StoreParams = {
   params: Promise<{ sellerId: string }>
@@ -14,6 +16,12 @@ export const metadata: Metadata = { title: 'Independent maker store | MarketPlac
 
 export default async function PublicSellerStorePage({ params, searchParams }: StoreParams) {
   const [{ sellerId }, query] = await Promise.all([params, searchParams])
+  if (marketplaceDemoEnabled()) {
+    const demoSeller = getDemoSellerBySlug(sellerId)
+    if (!demoSeller) notFound()
+    const products = getDemoProductsBySeller(demoSeller.id)
+    return <SellerStorefront seller={demoSeller} products={products} productCount={products.length} currentPage={1} pageCount={1} unavailable={false} demoMode />
+  }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sellerId)) notFound()
 
   const rawPage = typeof query.page === 'string' && /^\d+$/.test(query.page) ? Number(query.page) : 1

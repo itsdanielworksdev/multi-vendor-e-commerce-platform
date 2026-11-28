@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
+import { demoCategories, demoProducts, getDemoProductBySlug } from './demo-fixtures'
+import { marketplaceDemoEnabled } from './demo-mode'
 
 export type CatalogCategory = { id: string; name: string; slug: string }
-export type PublicSeller = { id: string; store_name: string; biography: string }
+export type PublicSeller = { id: string; store_name: string; biography: string; store_slug?: string }
 export type CatalogProduct = {
   id: string
   seller_id: string
@@ -25,6 +27,8 @@ const productFields = 'id,seller_id,category_id,name,slug,description,price,curr
 const legacyProductFields = 'id,seller_id,category_id,name,slug,description,price,currency,inventory_count,image_url,created_at'
 
 export async function getPublicCatalog() {
+  if (marketplaceDemoEnabled()) return { products: demoProducts, categories: demoCategories, error: false, demoMode: true }
+
   const supabase = await createClient()
   const [productQuery, categoriesQuery] = await Promise.all([
     supabase.from('products').select(productFields).eq('status', 'active').order('created_at', { ascending: false }),
@@ -74,6 +78,8 @@ export async function getPublicCatalog() {
 }
 
 export async function getPublicProduct(slug: string) {
+  if (marketplaceDemoEnabled()) return getDemoProductBySlug(slug)
+
   const supabase = await createClient()
   const productQuery = await supabase
     .from('products')
